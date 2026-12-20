@@ -247,11 +247,12 @@
 #let flex-gap(weight, base) = {
   flex-counter.update(n => n + int(weight * 100))
   v(base)
-  context {
-    if query(<resumake-unbounded>).len() == 0 {
-      v(weight * 1fr)
-    }
-  }
+  // On an unbounded page the gap must not stretch, but it stays a fraction
+  // (0fr) rather than going away: fr spacing absorbs the block spacing beside
+  // it, so removing it makes the page taller than `fit-page` measured.
+  context v(
+    if query(<resumake-unbounded>).len() == 0 { weight * 1fr } else { 0fr },
+  )
 }
 
 #let bold(body) = text(weight: "bold")[#body]
