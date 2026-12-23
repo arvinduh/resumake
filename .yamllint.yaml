@@ -1,8 +1,10 @@
-# fml's built-in yamllint rules, plus one exemption: dist generates
-# release.yml, and its long expressions cannot be wrapped by hand.
+# Default rules at 80 columns, plus one exemption: dist generates
+# release.yml, and its long expressions cannot be wrapped by hand. target/
+# is cargo build output.
 extends: default
 ignore: |
   .github/workflows/release.yml
+  target/
 rules:
   comments:
     min-spaces-from-content: 1

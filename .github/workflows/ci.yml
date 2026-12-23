@@ -13,6 +13,8 @@ env:
 
 jobs:
   lint:
+    # main's branch protection requires a check by this name; rename it here
+    # only together with that setting.
     name: Formality Polyglot Lint & Format
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -28,26 +30,31 @@ jobs:
       - name: Rust Cache
         uses: swatinem/rust-cache@v2
 
-      - name: Install Formality (fml)
-        run: |
-          base="https://github.com/arvinduh/formality/releases/latest/download"
-          curl --proto '=https' --tlsv1.2 -LsSf \
-            "${base}/fml-installer.sh" | sh
-          "${HOME}/.local/bin/fml" --version
-
-      # fml runs these but does not install them. Pinned, unlike fml: their
-      # output changes between versions and we don't control their releases.
-      - name: Install surface toolchains
+      # Pinned: their output changes between versions and we don't control
+      # their releases.
+      - name: Install formatters and linters
         run: |
           npm install -g @taplo/cli@0.7.0 markdownlint-cli2@0.24.0 \
             prettier@3.9.10
           pipx install yamllint==1.38.0
 
-      - name: Check polyglot formatting (fml fmt)
-        run: fml fmt --check
+      - name: Rust formatting
+        run: cargo fmt --check
 
-      - name: Run polyglot linters (fml lint)
-        run: fml lint
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Markdown, YAML and JSON formatting
+        run: prettier --check .
+
+      - name: TOML formatting
+        run: taplo fmt --check
+
+      - name: Markdown lint
+        run: markdownlint-cli2 "**/*.md"
+
+      - name: YAML lint
+        run: yamllint -s .
 
   security-audit:
     name: Security Audit (cargo audit)
