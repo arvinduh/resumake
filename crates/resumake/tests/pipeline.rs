@@ -223,13 +223,11 @@ sections:
   }
 }
 
-#[test]
-fn multi_page_reports_true_final_page_fill_and_enforces_min_fill() {
-  let dir = tempfile::tempdir().expect("temp dir is creatable");
-  let path = dir.path().join("content.yaml");
-
+/// A one-org résumé with `n` single-bullet roles. 26 spans two pages;
+/// 22 fills about 91% of one.
+fn roles_yaml(n: usize) -> String {
   let mut items = String::new();
-  for i in 1..=26 {
+  for i in 1..=n {
     let _ = fmt::Write::write_fmt(
       &mut items,
       format_args!(
@@ -239,13 +237,40 @@ fn multi_page_reports_true_final_page_fill_and_enforces_min_fill() {
       ),
     );
   }
-  let yaml = format!(
+  format!(
     "meta:\n  name: \"Jane Doe\"\n  contact: [\"a@b.c\"]\ntheme:\n  \
      font_family: \"Libertinus Serif\"\nsections:\n  - title: \
      \"Experience\"\n    experience:\n      - org: \"Acme\"\n        roles:\n\
      {items}"
+  )
+}
+
+// 0.2.0 dropped the flex gaps outright on a page it judged unbounded. The fr
+// gaps had been absorbing the block spacing around them, so dropping them made
+// a nearly full page taller than its measured height and pushed it onto a
+// second page. A ~91% page must stay one page.
+#[test]
+fn nearly_full_page_stays_on_one_page() {
+  let dir = tempfile::tempdir().expect("temp dir is creatable");
+  let path = dir.path().join("content.yaml");
+  fs::write(&path, roles_yaml(22)).expect("near-full content writable");
+
+  let (_, report) = resumake::compile(&path, None, dir.path(), None)
+    .expect("near-full résumé compiles");
+
+  assert_eq!(report.page_count, 1, "a ~91% page must not spill");
+  assert!(
+    report.fill_pct > 85.0 && report.fill_pct < 98.0,
+    "fill ({}) should be the page's natural ~91%",
+    report.fill_pct
   );
-  fs::write(&path, yaml).expect("multi-page content writable");
+}
+
+#[test]
+fn multi_page_reports_true_final_page_fill_and_enforces_min_fill() {
+  let dir = tempfile::tempdir().expect("temp dir is creatable");
+  let path = dir.path().join("content.yaml");
+  fs::write(&path, roles_yaml(26)).expect("multi-page content writable");
 
   let (_, report) = resumake::compile(&path, None, dir.path(), None)
     .expect("multi-page résumé compiles");
