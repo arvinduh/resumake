@@ -13,7 +13,9 @@ env:
 
 jobs:
   lint:
-    name: Format & Lint
+    # main's branch protection requires a check by this name; rename it here
+    # only together with that setting.
+    name: Formality Polyglot Lint & Format
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
