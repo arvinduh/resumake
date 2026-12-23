@@ -1,0 +1,9 @@
+# cargo puts dependency build output under target/.
+ignores:
+  - "target/**"
+config:
+  # Long install commands and CLI help can't wrap inside code blocks.
+  MD013:
+    line_length: 80
+    code_blocks: false
+    tables: false

@@ -15,8 +15,8 @@ removes it outright.
 
 ## CI and merging
 
-- `.github/workflows/ci.yml` runs `fml fmt --check`, `fml lint`, clippy, and the
-  tests.
+- `.github/workflows/ci.yml` runs rustfmt, clippy, prettier, taplo,
+  markdownlint, yamllint and the tests.
 - PRs are squash-merged.
 
 ## Releases
