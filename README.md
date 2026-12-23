@@ -25,8 +25,8 @@ orphan trailing lines, and font availability.
 - **Adaptive spacing**: Every gap derives from `theme.leading`, and spare page
   height is shared across gaps (capped by `theme.stretch`), so shorter résumés
   breathe evenly.
-- **Résumé CI**: `rsmk init` scaffolds GitHub Actions workflows that run `rsmk
-  check` on every push and stage built PDFs into `.rsmk/dist/*.pdf` on tag
+- **Résumé CI**: `rsmk init` scaffolds GitHub Actions workflows that run
+  `rsmk check` on every push and stage built PDFs into `.rsmk/dist/*.pdf` on tag
   releases.
 
 ## Install
@@ -48,8 +48,8 @@ The installers verify checksums and put `rsmk` in `~/.local/bin`, or
 platform are also attached to every
 [release](https://github.com/arvinduh/resumake/releases/latest).
 
-`rsmk update` replaces the running `rsmk` with the latest release, and `rsmk
-update --check` only reports whether one exists.
+`rsmk update` replaces the running `rsmk` with the latest release, and
+`rsmk update --check` only reports whether one exists.
 
 ## Quickstart
 
@@ -190,14 +190,16 @@ rsmk schema                   Print canonical JSON Schema
 The toolchain is pinned in `rust-toolchain.toml`. CI runs:
 
 ```sh
-fml fmt --check
-fml lint
+cargo fmt --check
 cargo clippy --all-targets -- -D warnings
-cargo test
+prettier --check .            # Markdown, YAML, JSON
+taplo fmt --check             # TOML
+markdownlint-cli2 "**/*.md"
+yamllint -s .
+cargo test --all-targets
 ```
 
-[`fml`](https://github.com/arvinduh/formality) wraps rustfmt, clippy and the
-formatters for the repo's other files.
+The non-Rust tools are pinned in `.github/workflows/ci.yml`.
 
 ## License
 

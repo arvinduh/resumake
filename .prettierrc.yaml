@@ -1,0 +1,3 @@
+# Markdown, YAML and JSON formatting. Matches .rustfmt.toml: 80 columns.
+printWidth: 80
+proseWrap: always

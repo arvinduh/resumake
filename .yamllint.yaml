@@ -1,4 +1,4 @@
-# fml's built-in yamllint rules, plus one exemption: dist generates
+# Default rules at 80 columns, plus one exemption: dist generates
 # release.yml, and its long expressions cannot be wrapped by hand.
 extends: default
 ignore: |
