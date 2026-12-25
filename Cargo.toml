@@ -51,6 +51,11 @@ install-path = ["~/.local/bin", "~/.cargo/bin"]
 install-updater = false
 allow-dirty = ["ci"]
 
+# dist 0.32 defaults Apple Silicon builds to macos-14, which GitHub has
+# retired; jobs on it are cancelled and no release is published.
+[workspace.metadata.dist.github-custom-runners]
+aarch64-apple-darwin = "macos-15"
+
 [dependencies]
 axoupdater = { version = "0.10.2", default-features = false, features = [
   "blocking",
