@@ -3,23 +3,25 @@
 [![CI](https://github.com/arvinduh/resumake/actions/workflows/ci.yml/badge.svg)](https://github.com/arvinduh/resumake/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-`rsmk` compiles a résumé written in YAML or JSON to a PDF using Typst, and
-checks layout telemetry as it builds: page count, final-page fill, line wraps,
-orphan trailing lines, and font availability.
+`rsmk` compiles a résumé written in YAML to a PDF using Typst, and checks layout
+telemetry as it builds: page count, final-page fill, line wraps, orphan trailing
+lines, and font availability.
 
 ## Features
 
 - **One binary**: Typst is compiled in, with embedded fonts, so there is no
   Typst CLI or external toolchain to install.
-- **Project manifest (`resumake.toml`)**: Configure shared `[build]` defaults,
+- **Same PDF everywhere**: only the embedded fonts and the project's `fonts/`
+  folder are loaded, never system fonts, so a build on your laptop matches CI.
+- **Project manifest (`resumake.toml`)**: Configure `[build]` settings,
   `[telemetry]` gates, and multiple named `[docs.<name>]` tracks (`publish`
   defaults to `false` so drafts never ship accidentally).
 - **Layout telemetry**: Every check and build reports page fill percentages,
   spare vertical height, wrapped bullets, trailing orphan lines, and missing
   requested fonts (`strict_fonts`).
-- **Multi-format + IDE IntelliSense**: Author résumés in YAML (`.yaml`, `.yml`)
-  or JSON (`.json`), backed by Draft-07 JSON Schemas
-  (`schemas/content.schema.json` and `schemas/manifest.schema.json`).
+- **IDE IntelliSense**: Résumés (`.yaml`, `.yml`) and manifests are backed by
+  strict Draft-07 JSON Schemas (`schemas/content.schema.json` and
+  `schemas/manifest.schema.json`), so a misspelled key fails `rsmk check`.
 - **Accessible PDFs**: Output is a tagged PDF, so pasted text preserves line
   breaks and parsers see headings and lists.
 - **Adaptive spacing**: Every gap derives from `theme.leading`, and spare page
@@ -60,13 +62,17 @@ rsmk init --name "Jane Doe"
 
 This writes:
 
-- `resumake.toml`: build defaults, telemetry rules, and `[docs.main]` target.
-- `content.yaml` (or `content.json` with `--format json`): starter sections with
-  IDE schema IntelliSense.
+- `resumake.toml`: build settings, telemetry rules, and `[docs.main]` target.
+- `content.yaml`: starter sections with IDE schema IntelliSense.
 - `.github/workflows/`: CI (`rsmk check`) and release workflows.
-- `.gitignore` and `.gitattributes`, and runs `git init`.
+- `.gitignore`.
 
-Edit `content.yaml`. Résumé documents separate `meta`, `theme`, and `sections`:
+It does not run `git init`; do that yourself if you want a repository.
+
+Edit `content.yaml`. Résumé documents separate `meta`, `theme`, and `sections`.
+Each section has a `title` and one content key: `experience`, `education`,
+`projects`, `skills`, `publications`, `certifications`, `awards`, `speaking`,
+`references`, `lines`, `bullets`, or `text`.
 
 ```yaml
 # yaml-language-server: $schema=https://raw.githubusercontent.com/arvinduh/resumake/main/schemas/content.schema.json
@@ -86,8 +92,7 @@ theme:
 
 sections:
   - title: "Experience"
-    type: "experience"
-    items:
+    experience:
       - org: "Acme Corp"
         location: "San Francisco, CA"
         roles:
@@ -97,8 +102,7 @@ sections:
               - "Built a streaming pipeline that cut latency by 40%."
 
   - title: "Skills"
-    type: "skills"
-    items:
+    skills:
       Languages: "Rust, Python, TypeScript, Go"
 ```
 
@@ -108,7 +112,8 @@ Manage build settings and tracks in `resumake.toml`:
 #:schema https://raw.githubusercontent.com/arvinduh/resumake/main/schemas/manifest.schema.json
 
 [build]
-template = "classic"
+template = "classic" # or a .typ file, e.g. "templates/classic.typ"
+# out_dir = "dist"
 
 [telemetry]
 max_pages = 1
@@ -135,9 +140,9 @@ rsmk check # checks all [docs] targets without writing PDFs
 ```
 
 `build` compiles every `[docs.<name>]` entry with `publish = true` (or a named
-target such as `rsmk build ml`, `--all`, or standalone `content.{yaml,yml,json}`
-when no manifest exists). `check` validates all `[docs]` entries, including
-drafts (`publish = false`).
+target such as `rsmk build ml`, `--all`, or standalone `content.{yaml,yml}` when
+no manifest exists). `check` validates all `[docs]` entries, including drafts
+(`publish = false`).
 
 To publish, tag the résumé repository. The scaffolded release workflow builds
 published targets into `.rsmk/dist` and attaches them to a GitHub Release:
@@ -150,12 +155,10 @@ git tag 1.0.0 && git push origin 1.0.0
 
 ```text
 rsmk build [TARGET]           Compile doc name, content path, or all publish=true docs
-  -t, --template <TPL>        Built-in template name, dir, or .typ file
+  -t, --template <TPL>        classic, or a .typ file relative to the project
   -o, --output <PDF>          Output path (single target only)
   --out-dir <DIR>             Output directory (overrides [build].out_dir)
   --all                       Build all [docs] regardless of publish
-  --schema <FILE>             Custom content JSON Schema
-  --font-path <DIR>           Extra font directory (./fonts auto-detected)
   --min-pages <N>             Minimum pages required (default 1)
   --max-pages <N>             Maximum pages allowed (default 1)
   --max-bullet-lines <N>      Maximum lines per bullet/row (default 1)
@@ -164,17 +167,12 @@ rsmk build [TARGET]           Compile doc name, content path, or all publish=tru
   --orphan-lines <POLICY>     Short tail wraps: ignore | warn | error
 rsmk check [TARGET]           Validate schema and layout telemetry without PDFs
 
-rsmk init [DEST]              Scaffold a résumé repository (default: .)
-  -n, --name <NAME>           Candidate name
-  --format <FMT>              Starter content format: yaml | json (default yaml)
-  --no-manifest               Skip generating resumake.toml
-  -e, --eject                 Copy template to templates/<name>.typ
-  --no-git                    Skip git init, .gitignore, and .gitattributes
-  --no-workflows              Skip GitHub Actions workflows
+rsmk init [DEST]              Scaffold a résumé project (default: .)
+  -n, --name <NAME>           Candidate name (default Jane Doe)
   -f, --force                 Overwrite existing files
 
-rsmk template list            List built-in templates
-rsmk template eject <NAME>    Copy a template to templates/<NAME>.typ
+rsmk eject                    Copy the classic template to templates/classic.typ
+  -f, --force                 Overwrite an existing copy
 
 rsmk update                   Install the latest release
   --check                     Only check whether a newer release exists

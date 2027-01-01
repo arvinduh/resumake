@@ -14,40 +14,29 @@ use serde_json;
 use tempfile;
 use toml;
 
-/// Scaffolds a starter project in `dir` without git or workflows.
-fn scaffold(
-  dir: &path::Path,
-  format: resumake::ContentFormat,
-  no_manifest: bool,
-  eject_template: bool,
-) -> resumake::scaffold::InitOutcome {
-  let options = resumake::scaffold::InitOptions {
-    name: "Jane Doe",
-    target_dir: dir,
-    format,
-    no_manifest,
-    force: false,
-    no_git: true,
-    no_workflows: true,
-    eject_template,
-    template: resumake::templates::DEFAULT_TEMPLATE,
-  };
-  resumake::init(&options)
-    .expect("scaffolding into an empty directory succeeds")
+/// Scaffolds a starter project in `dir` and returns its content path.
+fn scaffold(dir: &path::Path) -> path::PathBuf {
+  resumake::scaffold::init(dir, "Jane Doe", false)
+    .expect("scaffolding into an empty directory succeeds");
+  dir.join(resumake::scaffold::CONTENT_FILE)
+}
+
+/// Writes `yaml` to `content.yaml` in `dir` and returns its path.
+fn write_content(dir: &path::Path, yaml: &str) -> path::PathBuf {
+  let path = dir.join("content.yaml");
+  fs::write(&path, yaml).expect("content.yaml writable");
+  path
 }
 
 #[test]
 fn starter_content_and_manifest_pass_validation() {
   let dir = tempfile::tempdir().expect("temp dir is creatable");
-  let outcome =
-    scaffold(dir.path(), resumake::ContentFormat::Yaml, false, false);
+  let content = scaffold(dir.path());
 
-  resumake::validate_file(&outcome.content_path, None)
+  resumake::schema::validate_file(&content)
     .expect("scaffolded content.yaml validates against content schema");
 
-  let manifest_path = outcome
-    .manifest_path
-    .expect("starter resumake.toml is created by default");
+  let manifest_path = dir.path().join(resumake::manifest::MANIFEST_FILE);
   let manifest = resumake::manifest::load(&manifest_path)
     .expect("starter resumake.toml parses");
   let main_doc = manifest
@@ -73,45 +62,15 @@ fn starter_content_and_manifest_pass_validation() {
 #[test]
 fn starter_content_compiles_to_one_page() {
   let dir = tempfile::tempdir().expect("temp dir is creatable");
-  let outcome =
-    scaffold(dir.path(), resumake::ContentFormat::Yaml, false, false);
+  let content = scaffold(dir.path());
 
-  let (_, report) =
-    resumake::compile(&outcome.content_path, None, dir.path(), None)
-      .expect("starter résumé compiles with the embedded template");
+  let (_, report) = resumake::render::compile(&content, None, dir.path())
+    .expect("starter résumé compiles with the embedded template");
 
-  assert!(
-    report.is_single_page(),
-    "the starter résumé fits on one page"
-  );
+  assert_eq!(report.page_count, 1, "the starter résumé fits on one page");
   assert!(
     report.missing_fonts.is_empty(),
     "starter embedded Libertinus Serif font is always present"
-  );
-}
-
-#[test]
-fn json_starter_with_dollar_schema_validates_and_compiles() {
-  let dir = tempfile::tempdir().expect("temp dir is creatable");
-  let outcome =
-    scaffold(dir.path(), resumake::ContentFormat::Json, false, false);
-
-  let raw =
-    fs::read_to_string(&outcome.content_path).expect("content.json readable");
-  assert!(
-    raw.contains("\"$schema\""),
-    "starter JSON includes $schema IntelliSense key"
-  );
-
-  resumake::validate_file(&outcome.content_path, None)
-    .expect("starter content.json validates against content schema");
-
-  let (_, report) =
-    resumake::compile(&outcome.content_path, None, dir.path(), None)
-      .expect("starter content.json compiles via Typst json()");
-  assert!(
-    report.is_single_page(),
-    "JSON starter résumé fits on one page"
   );
 }
 
@@ -123,7 +82,7 @@ fn yml_speaking_and_a4_paper_size_compile_accurately() {
 meta:
   name: "Jane Doe"
   contact:
-    - "jane@example.com"
+    - name: "jane@example.com"
 
 theme:
   font_family: "Libertinus Serif"
@@ -136,22 +95,20 @@ theme:
 
 sections:
   - title: "Talks"
-    type: "speaking"
-    items:
+    speaking:
       - title: "Designing Fast Compilers"
         event: "SystemsConf"
-        date: 2025
-        link: "https://example.com/talk"
-        location: "Berlin"
+        date: "2025"
+        url: "https://example.com/talk"
 "#;
   fs::write(&path, content).expect("cv.yml is writable");
 
-  resumake::validate_file(&path, None)
+  resumake::schema::validate_file(&path)
     .expect(".yml file with top-level theme and speaking title validates");
 
-  let (doc, report) = resumake::compile(&path, None, dir.path(), None)
+  let (doc, report) = resumake::render::compile(&path, None, dir.path())
     .expect(".yml file with speaking section and A4 renders cleanly");
-  assert!(report.is_single_page(), "A4 speaking résumé is one page");
+  assert_eq!(report.page_count, 1, "A4 speaking résumé is one page");
 
   let width_pt = doc.pages()[0].frame.width().to_pt();
   let a4_width_pt = 210.0 / 25.4 * 72.0;
@@ -162,7 +119,7 @@ sections:
 }
 
 #[test]
-fn legacy_meta_theme_and_removed_fields_are_rejected() {
+fn removed_and_misspelled_fields_are_rejected() {
   let cases = [
     (
       "meta.version",
@@ -170,7 +127,7 @@ fn legacy_meta_theme_and_removed_fields_are_rejected() {
 meta:
   name: "Jane Doe"
   version: "1.0.0"
-  contact: ["a@b.c"]
+  contact: [{ name: "a@b.c" }]
 sections: []
 "#,
     ),
@@ -179,7 +136,7 @@ sections: []
       r#"
 meta:
   name: "Jane Doe"
-  contact: ["a@b.c"]
+  contact: [{ name: "a@b.c" }]
   theme:
     paper_size: "us-letter"
 sections: []
@@ -191,7 +148,7 @@ sections: []
 meta:
   name: "Jane Doe"
   keywords: ["rust"]
-  contact: ["a@b.c"]
+  contact: [{ name: "a@b.c" }]
 sections: []
 "#,
     ),
@@ -200,7 +157,7 @@ sections: []
       r#"
 meta:
   name: "Jane Doe"
-  contact: ["a@b.c"]
+  contact: [{ name: "a@b.c" }]
 sections:
   - title: "Experience"
     experience:
@@ -211,11 +168,50 @@ sections:
             team: "Core"
 "#,
     ),
+    (
+      "experience alias company",
+      r#"
+meta:
+  name: "Jane Doe"
+  contact: [{ name: "a@b.c" }]
+sections:
+  - title: "Experience"
+    experience:
+      - company: "Acme"
+        roles: []
+"#,
+    ),
+    (
+      "section type and items",
+      r#"
+meta:
+  name: "Jane Doe"
+  contact: [{ name: "a@b.c" }]
+sections:
+  - title: "Experience"
+    type: "experience"
+    items:
+      - org: "Acme"
+        bogus_typo: 1
+        roles: []
+"#,
+    ),
+    (
+      "bare string contact",
+      r#"
+meta:
+  name: "Jane Doe"
+  contact: ["a@b.c"]
+sections: []
+"#,
+    ),
   ];
 
+  let dir = tempfile::tempdir().expect("temp dir is creatable");
   for (field_name, yaml) in cases {
-    let err = resumake::validate(yaml, resumake::ContentFormat::Yaml, None)
-      .expect_err("removed legacy fields must fail strict schema validation");
+    let path = write_content(dir.path(), yaml);
+    let err = resumake::schema::validate_file(&path)
+      .expect_err("removed or misspelled fields must fail validation");
     assert!(
       matches!(err, resumake::schema::Error::ValidationFailed { .. }),
       "expected ValidationFailed for removed field {field_name}"
@@ -238,7 +234,7 @@ fn roles_yaml(n: usize) -> String {
     );
   }
   format!(
-    "meta:\n  name: \"Jane Doe\"\n  contact: [\"a@b.c\"]\ntheme:\n  \
+    "meta:\n  name: \"Jane Doe\"\n  contact: [{{ name: \"a@b.c\" }}]\ntheme:\n  \
      font_family: \"Libertinus Serif\"\nsections:\n  - title: \
      \"Experience\"\n    experience:\n      - org: \"Acme\"\n        roles:\n\
      {items}"
@@ -252,10 +248,9 @@ fn roles_yaml(n: usize) -> String {
 #[test]
 fn nearly_full_page_stays_on_one_page() {
   let dir = tempfile::tempdir().expect("temp dir is creatable");
-  let path = dir.path().join("content.yaml");
-  fs::write(&path, roles_yaml(22)).expect("near-full content writable");
+  let path = write_content(dir.path(), &roles_yaml(22));
 
-  let (_, report) = resumake::compile(&path, None, dir.path(), None)
+  let (_, report) = resumake::render::compile(&path, None, dir.path())
     .expect("near-full résumé compiles");
 
   assert_eq!(report.page_count, 1, "a ~91% page must not spill");
@@ -269,10 +264,9 @@ fn nearly_full_page_stays_on_one_page() {
 #[test]
 fn multi_page_reports_true_final_page_fill_and_enforces_min_fill() {
   let dir = tempfile::tempdir().expect("temp dir is creatable");
-  let path = dir.path().join("content.yaml");
-  fs::write(&path, roles_yaml(26)).expect("multi-page content writable");
+  let path = write_content(dir.path(), &roles_yaml(26));
 
-  let (_, report) = resumake::compile(&path, None, dir.path(), None)
+  let (_, report) = resumake::render::compile(&path, None, dir.path())
     .expect("multi-page résumé compiles");
 
   assert!(report.page_count >= 2, "document spans multiple pages");
@@ -287,10 +281,10 @@ fn multi_page_reports_true_final_page_fill_and_enforces_min_fill() {
     report.spare_in
   );
 
-  let strict_fill = resumake::TelemetryPolicy {
+  let strict_fill = resumake::telemetry::TelemetryPolicy {
     max_pages: report.page_count,
     min_fill: Some(99.0),
-    ..resumake::TelemetryPolicy::default()
+    ..resumake::telemetry::TelemetryPolicy::default()
   };
   assert!(
     !strict_fill.evaluate(&report).passed(),
@@ -305,7 +299,7 @@ fn wrapped_bullet_reports_line_count_and_orphan_tail() {
   let yaml = r#"
 meta:
   name: "Jane Doe"
-  contact: ["a@b.c"]
+  contact: [{ name: "a@b.c" }]
 theme:
   font_family: "Libertinus Serif"
 sections:
@@ -322,11 +316,11 @@ sections:
 "#;
   fs::write(&path, yaml).expect("wrapped bullet content writable");
 
-  let (_, report) = resumake::compile(&path, None, dir.path(), None)
+  let (_, report) = resumake::render::compile(&path, None, dir.path())
     .expect("wrapped bullet document compiles");
   assert_eq!(report.line_wraps.len(), 1, "one wrapped bullet expected");
   let wrapped = &report.line_wraps[0];
-  assert_eq!(wrapped.line_count(), 2, "bullet wrapped to exactly 2 lines");
+  assert_eq!(wrapped.lines, 2, "bullet wrapped to exactly 2 lines");
   let tail = wrapped
     .tail_fill
     .expect("classic.typ reports tail_fill on wrapped bullets");
@@ -335,19 +329,19 @@ sections:
     "expected short trailing wrap (< 20%), got {tail}%"
   );
 
-  let warn_policy = resumake::TelemetryPolicy {
+  let warn_policy = resumake::telemetry::TelemetryPolicy {
     max_bullet_lines: 2,
     orphan_lines: resumake::telemetry::OrphanPolicy::Warn,
-    ..resumake::TelemetryPolicy::default()
+    ..resumake::telemetry::TelemetryPolicy::default()
   };
   let warn_out = warn_policy.evaluate(&report);
   assert!(warn_out.passed(), "orphan_lines=warn does not fail build");
   assert_eq!(warn_out.warnings.len(), 1, "emits one orphan warning");
 
-  let error_policy = resumake::TelemetryPolicy {
+  let error_policy = resumake::telemetry::TelemetryPolicy {
     max_bullet_lines: 2,
     orphan_lines: resumake::telemetry::OrphanPolicy::Error,
-    ..resumake::TelemetryPolicy::default()
+    ..resumake::telemetry::TelemetryPolicy::default()
   };
   assert!(
     !error_policy.evaluate(&report).passed(),
@@ -362,14 +356,14 @@ fn strict_fonts_detects_missing_font_family() {
   let yaml = r#"
 meta:
   name: "Jane Doe"
-  contact: ["a@b.c"]
+  contact: [{ name: "a@b.c" }]
 theme:
   font_family: "ResumakeNonexistentFontXYZ"
 sections: []
 "#;
   fs::write(&path, yaml).expect("missing font YAML writable");
 
-  let (_, report) = resumake::compile(&path, None, dir.path(), None)
+  let (_, report) = resumake::render::compile(&path, None, dir.path())
     .expect("Typst compiles via fallback font list");
   assert_eq!(
     report.missing_fonts,
@@ -377,15 +371,15 @@ sections: []
     "FontBook reports the missing requested font family"
   );
 
-  let strict = resumake::TelemetryPolicy::default();
+  let strict = resumake::telemetry::TelemetryPolicy::default();
   assert!(
     !strict.evaluate(&report).passed(),
     "strict_fonts=true rejects missing requested font"
   );
 
-  let relaxed = resumake::TelemetryPolicy {
+  let relaxed = resumake::telemetry::TelemetryPolicy {
     strict_fonts: false,
-    ..resumake::TelemetryPolicy::default()
+    ..resumake::telemetry::TelemetryPolicy::default()
   };
   let relaxed_out = relaxed.evaluate(&report);
   assert!(relaxed_out.passed(), "strict_fonts=false permits fallback");
@@ -394,7 +388,10 @@ sections: []
 
 #[test]
 fn manifest_publish_defaults_false_and_discovery_stops_at_git() {
-  let manifest = resumake::manifest::parse(
+  let dir = tempfile::tempdir().expect("temp dir is creatable");
+  let manifest_path = dir.path().join("resumake.toml");
+  fs::write(
+    &manifest_path,
     r#"
 [docs.draft]
 content = "tracks/draft.yaml"
@@ -404,7 +401,9 @@ content = "content.yaml"
 publish = true
 "#,
   )
-  .expect("manifest parses");
+  .expect("manifest writable");
+  let manifest =
+    resumake::manifest::load(&manifest_path).expect("manifest parses");
   assert!(
     !manifest.docs["draft"].publish,
     "publish defaults to false on [docs.<name>] entries"
@@ -414,14 +413,14 @@ publish = true
     "explicit publish=true sets true"
   );
 
-  let unknown = resumake::manifest::parse("[telemetry]\nmax_fill = 85.0\n");
+  fs::write(&manifest_path, "[build]\nfont_path = \"fonts\"\n")
+    .expect("manifest writable");
   assert!(
-    unknown.is_err(),
+    resumake::manifest::load(&manifest_path).is_err(),
     "unknown fields in resumake.toml are rejected"
   );
 
-  let dir = tempfile::tempdir().expect("temp dir is creatable");
-  fs::write(dir.path().join("resumake.toml"), "").expect("outer manifest");
+  fs::write(&manifest_path, "").expect("outer manifest");
   let repo = dir.path().join("inner");
   let nested = repo.join("tracks");
   fs::create_dir_all(repo.join(".git")).expect(".git dir creatable");
@@ -438,38 +437,31 @@ fn ejected_template_compiles_from_disk() {
   // Regression: ejected templates once failed to resolve from disk because
   // their absolute path was used as the Typst virtual path.
   let dir = tempfile::tempdir().expect("temp dir is creatable");
-  let outcome =
-    scaffold(dir.path(), resumake::ContentFormat::Yaml, false, true);
+  let content = scaffold(dir.path());
+  resumake::templates::eject(dir.path(), false).expect("eject succeeds");
 
   let source =
-    resumake::resolve(resumake::templates::DEFAULT_TEMPLATE, dir.path())
+    resumake::templates::resolve("templates/classic.typ", dir.path())
       .expect("the ejected template resolves");
   assert!(
     matches!(source, resumake::templates::TemplateSource::File(_)),
-    "a template in templates/ wins over the embedded copy"
+    "a template path resolves to the file on disk"
   );
 
-  resumake::compile(&outcome.content_path, None, dir.path(), None)
-    .expect("the résumé compiles with the ejected template");
+  resumake::render::compile(
+    &content,
+    Some("templates/classic.typ"),
+    dir.path(),
+  )
+  .expect("the résumé compiles with the ejected template");
 }
 
 #[test]
 fn second_init_without_force_is_refused() {
   let dir = tempfile::tempdir().expect("temp dir is creatable");
-  scaffold(dir.path(), resumake::ContentFormat::Yaml, false, false);
+  scaffold(dir.path());
 
-  let options = resumake::scaffold::InitOptions {
-    name: "Jane Doe",
-    target_dir: dir.path(),
-    format: resumake::ContentFormat::Yaml,
-    no_manifest: false,
-    force: false,
-    no_git: true,
-    no_workflows: true,
-    eject_template: false,
-    template: resumake::templates::DEFAULT_TEMPLATE,
-  };
-  let err = resumake::init(&options)
+  let err = resumake::scaffold::init(dir.path(), "Jane Doe", false)
     .expect_err("re-initializing an existing project needs force");
   assert!(
     matches!(err, resumake::scaffold::Error::AlreadyExists { .. }),
@@ -481,29 +473,32 @@ fn second_init_without_force_is_refused() {
 fn unknown_template_is_rejected() {
   let dir = tempfile::tempdir().expect("temp dir is creatable");
 
-  let err = resumake::resolve("no-such-template", dir.path())
+  let err = resumake::templates::resolve("no-such-template", dir.path())
     .expect_err("an unknown template name does not resolve");
   assert!(
     matches!(err, resumake::templates::Error::NotFound { .. }),
-    "the error lists the known templates"
+    "an unknown template is NotFound"
   );
 }
 
 #[test]
 fn scaffolded_workflows_pin_the_setup_action_and_stage_dist() {
   let pinned = format!("setup@{}", env!("CARGO_PKG_VERSION"));
+  let dir = tempfile::tempdir().expect("temp dir is creatable");
+  scaffold(dir.path());
+  let read = |name: &str| {
+    fs::read_to_string(dir.path().join(".github/workflows").join(name))
+      .expect("scaffolded workflow readable")
+  };
+  let release = read("release.yml");
 
-  for workflow in [
-    resumake::scaffold::ci_workflow(),
-    resumake::scaffold::release_workflow(),
-  ] {
+  for workflow in [read("ci.yml"), release.clone()] {
     assert!(
       workflow.contains(&pinned),
       "the setup action ref is a tag that exists for this release"
     );
   }
 
-  let release = resumake::scaffold::release_workflow();
   assert!(
     release.contains("rsmk build --out-dir .rsmk/dist"),
     "release workflow stages outputs into .rsmk/dist"
@@ -526,8 +521,8 @@ fn committed_schemas_match_generated_output() {
   .expect("schemas/content.schema.json parses as JSON");
   assert_eq!(
     committed_content,
-    resumake::generate_schema(),
-    "schemas/content.schema.json must match resumake::generate_schema()"
+    resumake::schema::generate_schema(),
+    "schemas/content.schema.json must match resumake::schema::generate_schema()"
   );
 
   let committed_manifest: serde_json::Value = serde_json::from_str(

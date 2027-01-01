@@ -5,7 +5,6 @@
 //! executes validation, Typst compilation, PDF export, and telemetry gates.
 
 use std::fmt::Write;
-use std::fs;
 use std::path;
 
 use clap;
@@ -37,18 +36,9 @@ impl From<OrphanArg> for resumake::telemetry::OrphanPolicy {
 /// Shared build and telemetry options accepted by both `build` and `check`.
 #[derive(clap::Args, Default)]
 pub struct PipelineOptions {
-  /// Named built-in layout, local template directory, or .typ file to render
-  /// with
+  /// Template: `classic`, or a .typ file relative to the project root
   #[arg(short, long)]
   pub template: Option<String>,
-
-  /// Path to custom JSON schema file (overrides manifest or built-in schema)
-  #[arg(long)]
-  pub schema: Option<path::PathBuf>,
-
-  /// Custom font directory (auto-detects ./fonts if present)
-  #[arg(long)]
-  pub font_path: Option<path::PathBuf>,
 
   /// Minimum pages required before failing
   #[arg(long)]
@@ -99,14 +89,10 @@ struct ResolvedTarget {
   doc_name: Option<String>,
   /// Path to `.yaml`, `.yml`, or `.json` résumé content file.
   content_path: path::PathBuf,
-  /// Project root directory for resolving `fonts/`, `templates/`, and schemas.
+  /// Project root directory for resolving `fonts/` and template paths.
   project_root: path::PathBuf,
   /// Effective template name or path override.
   template: Option<String>,
-  /// Effective custom content JSON Schema override.
-  schema_path: Option<path::PathBuf>,
-  /// Effective custom font directory override.
-  font_path: Option<path::PathBuf>,
   /// Optional `[docs.<name>].output` filename or path.
   doc_output: Option<path::PathBuf>,
   /// Optional `[build].out_dir` path resolved from `project_root`.
@@ -119,9 +105,7 @@ fn looks_like_path(target: &str, cwd: &path::Path) -> bool {
   target.contains('/')
     || target.contains('\\')
     || path::Path::new(target).extension().is_some_and(|ext| {
-      ext.eq_ignore_ascii_case("yaml")
-        || ext.eq_ignore_ascii_case("yml")
-        || ext.eq_ignore_ascii_case("json")
+      ext.eq_ignore_ascii_case("yaml") || ext.eq_ignore_ascii_case("yml")
     })
     || resolve_cli_path(cwd, path::Path::new(target)).is_file()
 }
@@ -135,9 +119,9 @@ fn resolve_cli_path(cwd: &path::Path, p: &path::Path) -> path::PathBuf {
   }
 }
 
-/// Auto-discovers `content.{yaml,yml,json}` inside `dir`.
+/// Auto-discovers `content.{yaml,yml}` inside `dir`.
 fn discover_default_content(dir: &path::Path) -> Option<path::PathBuf> {
-  ["content.yaml", "content.yml", "content.json"]
+  ["content.yaml", "content.yml"]
     .iter()
     .map(|name| dir.join(name))
     .find(|candidate| candidate.is_file())
@@ -173,16 +157,10 @@ fn resolve_output_pdf(
     return resumake::manifest::resolve_path(&target.project_root, doc_out);
   }
 
-  let candidate_slug = fs::read_to_string(&target.content_path)
+  let candidate_slug = resumake::schema::candidate_name(&target.content_path)
     .ok()
-    .and_then(|raw| {
-      resumake::schema::load_meta(
-        &raw,
-        resumake::schema::ContentFormat::from_path(&target.content_path),
-      )
-      .ok()
-    })
-    .map(|meta| slugify(&meta.name))
+    .flatten()
+    .map(|name| slugify(&name))
     .filter(|s| !s.is_empty());
 
   let filename = match (&target.doc_name, candidate_slug) {
@@ -229,21 +207,7 @@ fn target_from_manifest(
     doc_name: Some(doc_name),
     content_path: resolve(&doc.content),
     project_root: manifest_root.to_path_buf(),
-    template: opts
-      .template
-      .clone()
-      .or_else(|| doc.template.clone())
-      .or_else(|| build.template.clone()),
-    schema_path: opts
-      .schema
-      .clone()
-      .or_else(|| doc.schema.as_deref().map(resolve))
-      .or_else(|| build.schema.as_deref().map(resolve)),
-    font_path: opts
-      .font_path
-      .clone()
-      .or_else(|| doc.font_path.as_deref().map(resolve))
-      .or_else(|| build.font_path.as_deref().map(resolve)),
+    template: opts.template.clone().or_else(|| build.template.clone()),
     doc_output: doc.output.clone(),
     manifest_out_dir: build.out_dir.as_deref().map(resolve),
   }
@@ -342,7 +306,7 @@ fn select_targets(
         .or_else(|| discover_default_content(root))
         .ok_or_else(|| {
           cli::Error::Config(
-            "no content.yaml, content.yml, or content.json found; add \
+            "no content.yaml or content.yml found; add \
              [docs.<name>] to resumake.toml or pass a file path"
               .to_string(),
           )
@@ -356,7 +320,7 @@ fn select_targets(
     (None, None) => {
       let content = discover_default_content(cwd).ok_or_else(|| {
         cli::Error::Config(
-          "no resumake.toml or content.{yaml,yml,json} found (run `rsmk init` \
+          "no resumake.toml or content.{yaml,yml} found (run `rsmk init` \
            or pass a content path)"
             .to_string(),
         )
@@ -413,28 +377,33 @@ fn resolve_plan(
 }
 
 /// Builds a [`ResolvedTarget`] for an explicit or auto-discovered content file.
+///
+/// The project root is the manifest's directory, or else the content file's.
 fn ad_hoc_target(
   content_path: path::PathBuf,
   manifest_ctx: Option<(&path::PathBuf, &resumake::manifest::BuildDefaults)>,
   opts: &PipelineOptions,
 ) -> ResolvedTarget {
-  let root = manifest_ctx
-    .map_or_else(|| cli::project_root(&content_path), |(r, _)| r.clone());
-  let resolve = |p: &path::Path| resumake::manifest::resolve_path(&root, p);
+  let root = manifest_ctx.map_or_else(
+    || {
+      content_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| path::Path::new("."))
+        .to_path_buf()
+    },
+    |(r, _)| r.clone(),
+  );
   let build = manifest_ctx.map(|(_, b)| b);
   let template = opts
     .template
     .clone()
     .or_else(|| build.and_then(|b| b.template.clone()));
-  let schema_path = opts
-    .schema
-    .clone()
-    .or_else(|| build.and_then(|b| b.schema.as_deref().map(resolve)));
-  let font_path = opts
-    .font_path
-    .clone()
-    .or_else(|| build.and_then(|b| b.font_path.as_deref().map(resolve)));
-  let manifest_out_dir = build.and_then(|b| b.out_dir.as_deref().map(resolve));
+  let manifest_out_dir = build.and_then(|b| {
+    b.out_dir
+      .as_deref()
+      .map(|p| resumake::manifest::resolve_path(&root, p))
+  });
 
   ResolvedTarget {
     label: content_path.display().to_string(),
@@ -442,8 +411,6 @@ fn ad_hoc_target(
     content_path,
     project_root: root,
     template,
-    schema_path,
-    font_path,
     doc_output: None,
     manifest_out_dir,
   }
@@ -459,16 +426,12 @@ fn execute_single(
   write_pdf: bool,
   quiet: bool,
 ) -> Result<(), cli::Error> {
-  resumake::schema::validate_file(
-    &target.content_path,
-    target.schema_path.as_deref(),
-  )?;
+  resumake::schema::validate_file(&target.content_path)?;
 
   let (doc, report) = resumake::render::compile(
     &target.content_path,
     target.template.as_deref(),
     &target.project_root,
-    target.font_path.as_deref(),
   )?;
 
   let prefix = if write_pdf {
@@ -574,37 +537,16 @@ pub(crate) fn run(
 mod tests {
   use std::fs;
   use std::path;
-  use std::sync::atomic;
+
+  use tempfile;
 
   use super::*;
 
-  /// Monotonic counter ensuring unique temporary test directories.
-  static NEXT_ID: atomic::AtomicU64 = atomic::AtomicU64::new(0);
-
-  /// RAII temporary directory removed automatically on drop.
-  struct TempRepo(path::PathBuf);
-
-  impl TempRepo {
-    /// Returns the temporary repository path.
-    fn path(&self) -> &path::Path {
-      &self.0
-    }
-  }
-
-  impl Drop for TempRepo {
-    fn drop(&mut self) {
-      let _ = fs::remove_dir_all(&self.0);
-    }
-  }
-
   /// Creates an isolated workspace dir with `.git/` so discovery stays local.
-  fn make_repo() -> TempRepo {
-    let id = NEXT_ID.fetch_add(1, atomic::Ordering::Relaxed);
-    let dir = std::env::temp_dir()
-      .join(format!("rsmk-test-{}-{id}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
-    fs::create_dir_all(dir.join(".git")).expect(".git creatable");
-    TempRepo(dir)
+  fn make_repo() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().expect("tempdir creatable");
+    fs::create_dir_all(dir.path().join(".git")).expect(".git creatable");
+    dir
   }
 
   #[test]
@@ -690,8 +632,6 @@ content = "content.yaml"
       content_path: repo.path().join("content.yaml"),
       project_root: repo.path().to_path_buf(),
       template: None,
-      schema_path: None,
-      font_path: None,
       doc_output: None,
       manifest_out_dir: None,
     };

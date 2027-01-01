@@ -13,7 +13,7 @@ meta:
 
 theme:
   # Typst ships this family inside the binary, so the PDF renders with
-  # identical metrics locally and in CI regardless of installed system fonts.
+  # identical metrics locally and in CI. Other fonts go in ./fonts/.
   font_family: "Libertinus Serif"
   paper_size: "us-letter"
   margin: "0.5in"
@@ -25,25 +25,23 @@ theme:
 
 sections:
   - title: "Education"
-    type: "education"
-    items:
-      - institution: "University Name"
-        location: "City, State"
-        degree: "B.S. in Computer Science"
-        gpa: "3.90 / 4.00"
-        dates: "Sep 2018 - Jun 2022"
-        honors: "Dean's Honor List"
-        coursework: "Algorithms, Operating Systems, Distributed Systems"
+    education:
+      institution: "University Name"
+      location: "City, State"
+      degree: "B.S. in Computer Science"
+      gpa: "3.90 / 4.00"
+      dates: "Sep 2018 - Jun 2022"
+      lines:
+        Coursework: "Algorithms, Operating Systems, Distributed Systems"
+        Honors: "Dean's Honor List"
 
   - title: "Technical Skills"
-    type: "skills"
-    items:
+    skills:
       Languages: "Rust, Python, C++, TypeScript, SQL, Bash"
       Frameworks & Tools: "Git, Docker, Kubernetes, GitHub Actions, Linux"
 
   - title: "Experience"
-    type: "experience"
-    items:
+    experience:
       - org: "Organization Name"
         location: "City, State"
         roles:
@@ -55,12 +53,11 @@ sections:
               - "Collaborated with teams to deploy containerized microservices."
 
   - title: "Projects"
-    type: "projects"
-    items:
+    projects:
       - name: "Open Source Project Name"
         stack: "Rust / WebAssembly"
         date: "Jan 2023"
-        link: "https://github.com/janedoe/project"
+        url: "https://github.com/janedoe/project"
         bullets:
           - "Built high-performance CLI for validating structured schemas."
           - "Implemented automated test suite achieving 95% branch coverage."

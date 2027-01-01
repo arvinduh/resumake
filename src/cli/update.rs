@@ -57,10 +57,6 @@ pub struct UpdateArgs {
   /// Report whether a newer release exists without installing it
   #[arg(long)]
   pub check: bool,
-
-  /// Reinstall even if the current version is already latest
-  #[arg(short, long)]
-  pub force: bool,
 }
 
 impl UpdateArgs {
@@ -101,11 +97,12 @@ impl UpdateArgs {
       .map_err(Box::new)
       .map_err(Error::from)?;
 
+    let needed = updater
+      .is_update_needed_sync()
+      .map_err(Box::new)
+      .map_err(Error::from)?;
+
     if self.check {
-      let needed = updater
-        .is_update_needed_sync()
-        .map_err(Box::new)
-        .map_err(Error::from)?;
       if needed {
         println!("a newer release of rsmk is available (current: {current})");
       } else if !quiet {
@@ -114,12 +111,7 @@ impl UpdateArgs {
       return Ok(());
     }
 
-    if !self.force
-      && !updater
-        .is_update_needed_sync()
-        .map_err(Box::new)
-        .map_err(Error::from)?
-    {
+    if !needed {
       if !quiet {
         println!("rsmk {current} is already up to date");
       }
@@ -128,11 +120,9 @@ impl UpdateArgs {
 
     check_replaceable(&exe, dir)?;
     let result = updater.run_sync().map_err(Box::new).map_err(Error::from)?;
-    let latest =
-      result.map_or_else(|| current.to_string(), |r| r.new_version.to_string());
 
-    if !quiet {
-      println!("updated rsmk from {current} to {latest}");
+    if !quiet && let Some(r) = result {
+      println!("updated rsmk from {current} to {}", r.new_version);
     }
 
     Ok(())

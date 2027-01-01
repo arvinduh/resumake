@@ -2846,6 +2846,7 @@ dependencies = [
  "log",
  "resumake",
  "serde_json",
+ "tempfile",
  "thiserror",
 ]
 

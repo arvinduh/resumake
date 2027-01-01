@@ -2,8 +2,6 @@
 
 [build]
 template = "classic"
-# font_path = "fonts"
-# schema = "schemas/content.schema.json"
 # out_dir = "dist"
 
 [telemetry]
@@ -15,5 +13,5 @@ strict_fonts = true
 # orphan_lines = "ignore" # "ignore" | "warn" | "error"
 
 [docs.main]
-content = "INIT_CONTENT_FILE"
+content = "content.yaml"
 publish = true
