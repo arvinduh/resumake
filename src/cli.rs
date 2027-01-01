@@ -5,14 +5,13 @@
 
 mod build;
 mod check;
+mod eject;
 mod init;
 mod run;
 mod schema;
-mod template;
 mod update;
 
 use std::io;
-use std::path;
 
 use clap;
 use resumake;
@@ -82,12 +81,7 @@ impl Error {
   /// The library reports what went wrong; only the CLI knows its flags.
   pub fn hint(&self) -> Option<&'static str> {
     match self {
-      Self::Scaffold(
-        resumake::scaffold::Error::AlreadyExists { .. }
-        | resumake::scaffold::Error::Template(
-          resumake::templates::Error::AlreadyExists { .. },
-        ),
-      )
+      Self::Scaffold(resumake::scaffold::Error::AlreadyExists { .. })
       | Self::Template(resumake::templates::Error::AlreadyExists { .. }) => {
         Some("use --force to overwrite")
       }
@@ -123,11 +117,10 @@ pub enum Command {
   Build(build::BuildArgs),
   /// Verify schema and single-page layout geometry without generating a PDF
   Check(check::CheckArgs),
-  /// Scaffold a new résumé workspace with rich examples, workflows, and git
-  /// config
+  /// Scaffold a new résumé project with starter content and workflows
   Init(init::InitArgs),
-  /// Manage and eject résumé layout templates
-  Template(template::TemplateArgs),
+  /// Copy the classic template to `templates/classic.typ` for editing
+  Eject(eject::EjectArgs),
   /// Replace the installed binary with the latest `GitHub` release
   Update(update::UpdateArgs),
   /// Output canonical JSON Schema for content or manifest files
@@ -153,38 +146,11 @@ impl Cli {
       Command::Build(args) => Ok(args.run(quiet)?),
       Command::Check(args) => Ok(args.run(quiet)?),
       Command::Init(args) => Ok(args.run(quiet)?),
-      Command::Template(args) => Ok(args.run(quiet)?),
+      Command::Eject(args) => Ok(args.run(quiet)?),
       Command::Update(args) => Ok(args.run(quiet)?),
       Command::Schema(args) => Ok(args.run(quiet)?),
     }
   }
-}
-
-/// Finds the project a content file belongs to.
-///
-/// Walks up from the content file's directory to the nearest one holding
-/// `resumake.toml`, `.git`, or `content.{yaml,yml,json}` so `fonts/` and
-/// `templates/` resolve uniformly for track sub-files. Falls back to the
-/// content file's own directory.
-pub(crate) fn project_root(content: &path::Path) -> path::PathBuf {
-  let dir = content
-    .parent()
-    .filter(|p| !p.as_os_str().is_empty())
-    .unwrap_or_else(|| path::Path::new("."));
-  let Ok(dir) = dir.canonicalize() else {
-    return dir.to_path_buf();
-  };
-  dir
-    .ancestors()
-    .find(|d| {
-      d.join(resumake::manifest::MANIFEST_FILE).is_file()
-        || d.join(".git").exists()
-        || d.join("content.yaml").is_file()
-        || d.join("content.yml").is_file()
-        || d.join("content.json").is_file()
-    })
-    .unwrap_or(&dir)
-    .to_path_buf()
 }
 
 /// Truncates a string to at most `max_chars` UTF-8 characters with an ellipsis.
@@ -224,7 +190,7 @@ pub(crate) fn print_report(
   }
 
   for wrap in &report.line_wraps {
-    let lines = wrap.line_count();
+    let lines = wrap.lines;
     let tail_note = wrap
       .tail_fill
       .map_or_else(String::new, |t| format!(", tail {t:.0}%"));

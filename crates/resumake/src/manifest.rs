@@ -1,9 +1,7 @@
 //! Project manifest (`resumake.toml`) parsing, discovery, and schema export.
 //!
 //! Owns strongly-typed manifest structures for `[build]`, `[telemetry]`, and
-//! `[docs.<name>]`. [`parse`] and [`generate_schema`] stay pure and
-//! filesystem-free; filesystem discovery and loading live alongside them in
-//! dedicated helpers.
+//! `[docs.<name>]`, schema export, and finding and loading the manifest.
 
 use std::collections;
 use std::fs;
@@ -40,46 +38,31 @@ pub enum Error {
   Io(#[from] std::io::Error),
 }
 
-/// Shared build configuration defaults under `[build]` in `resumake.toml`.
+/// Shared build settings under `[build]` in `resumake.toml`.
 #[derive(Debug, Default, serde::Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BuildDefaults {
-  /// Default template name, local template directory, or `.typ` file path.
+  /// Template: `classic`, or a `.typ` file path relative to the project root.
   #[serde(default)]
   pub template: Option<String>,
-  /// Custom font directory relative to project root (or absolute).
-  #[serde(default)]
-  pub font_path: Option<path::PathBuf>,
-  /// Custom content JSON Schema path relative to project root (or absolute).
-  #[serde(default)]
-  pub schema: Option<path::PathBuf>,
-  /// Default PDF output directory relative to project root (or absolute).
+  /// PDF output directory relative to the project root (or absolute).
   #[serde(default)]
   pub out_dir: Option<path::PathBuf>,
 }
 
-/// Configuration for a single named document entry under `[docs.<name>]`.
+/// One named document under `[docs.<name>]`.
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DocConfig {
-  /// Path to the résumé content file (`.yaml`, `.yml`, or `.json`).
+  /// Path to the résumé content file (`.yaml` or `.yml`).
   pub content: path::PathBuf,
   /// Whether bare `rsmk build` (and release builds) include this document
-  /// (default `false` so new variants remain drafts until opted in).
+  /// (default `false` so new variants stay drafts until opted in).
   #[serde(default)]
   pub publish: bool,
-  /// Optional explicit output PDF filename or path for this document.
+  /// Output PDF filename or path for this document.
   #[serde(default)]
   pub output: Option<path::PathBuf>,
-  /// Optional per-document template override.
-  #[serde(default)]
-  pub template: Option<String>,
-  /// Optional per-document content JSON Schema override.
-  #[serde(default)]
-  pub schema: Option<path::PathBuf>,
-  /// Optional per-document font directory override.
-  #[serde(default)]
-  pub font_path: Option<path::PathBuf>,
 }
 
 /// Top-level `resumake.toml` project manifest.
@@ -95,18 +78,6 @@ pub struct Manifest {
   /// Named résumé document targets under `[docs.<name>]`.
   #[serde(default)]
   pub docs: collections::BTreeMap<String, DocConfig>,
-}
-
-/// Parses a `resumake.toml` manifest string into [`Manifest`].
-///
-/// # Errors
-/// Returns [`Error::Parse`] if the TOML syntax is invalid or contains unknown
-/// fields.
-pub fn parse(content: &str) -> Result<Manifest, Error> {
-  toml::from_str(content).map_err(|source| Error::Parse {
-    path: path::PathBuf::from(MANIFEST_FILE),
-    source: Box::new(source),
-  })
 }
 
 /// Generates the canonical JSON Schema (Draft-07) for `resumake.toml`.

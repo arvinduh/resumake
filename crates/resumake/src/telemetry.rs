@@ -18,49 +18,22 @@ pub enum Error {
   /// Deserialization failure for probed telemetry JSON.
   #[error("failed to deserialize telemetry probe: {0}")]
   Deserialization(#[from] serde_json::Error),
+  /// The template emitted no `<pageinfo>` probe.
+  #[error("template emitted no <pageinfo> probe")]
+  MissingPageProbe,
 }
 
 /// Page geometry metrics probed from `<pageinfo>`.
 #[derive(serde::Deserialize)]
 struct PageInfo {
   /// Total pages in document.
-  #[serde(default = "default_pages")]
   pages: usize,
   /// Margin size in points.
-  #[serde(default = "default_margin")]
   margin: f64,
   /// Page height in points.
-  #[serde(default = "default_height")]
   page_h: f64,
   /// Y cursor coordinate at document end in points.
-  #[serde(default)]
   y: f64,
-}
-
-/// Default page count fallback.
-const fn default_pages() -> usize {
-  1
-}
-
-/// Default page margin fallback in points.
-const fn default_margin() -> f64 {
-  36.0
-}
-
-/// Default page height fallback in points.
-const fn default_height() -> f64 {
-  792.0
-}
-
-impl Default for PageInfo {
-  fn default() -> Self {
-    Self {
-      pages: default_pages(),
-      margin: default_margin(),
-      page_h: default_height(),
-      y: 0.0,
-    }
-  }
 }
 
 /// Default trailing-line fill threshold (percentage) below which a wrapped
@@ -70,50 +43,27 @@ pub const ORPHAN_TAIL_PCT: f64 = 20.0;
 /// Text item probe queried from `<bulletinfo>`.
 #[derive(Debug, serde::Deserialize)]
 pub struct BulletInfo {
-  /// Content item kind (e.g. "bullet").
-  #[serde(default)]
+  /// Content item kind (`bullet` or `line`).
   pub kind: String,
   /// Measured single-line width fill percentage.
-  #[serde(default)]
   pub fill: f64,
-  /// Explicit wrap flag emitted by templates.
-  #[serde(default)]
-  pub wrapped: Option<bool>,
-  /// Total rendered line count for this item.
-  #[serde(default)]
-  pub lines: Option<usize>,
-  /// Rendered final-line width fill percentage for wrapped items.
-  #[serde(default)]
+  /// Whether the item wrapped past one line.
+  pub wrapped: bool,
+  /// Rendered line count.
+  pub lines: usize,
+  /// Final-line width fill percentage, when it could be measured.
   pub tail_fill: Option<f64>,
-  /// Text content of the bullet item.
-  #[serde(default)]
+  /// Start of the item's text.
   pub text: String,
 }
 
 impl BulletInfo {
-  /// Returns `true` when this item wrapped past a single line.
-  #[must_use]
-  pub fn is_wrapped(&self) -> bool {
-    self
-      .wrapped
-      .unwrap_or_else(|| self.lines.is_some_and(|l| l > 1) || self.fill > 100.0)
-  }
-
-  /// Rendered line count for this item (falls back to wrap status when omitted
-  /// by custom templates).
-  #[must_use]
-  pub fn line_count(&self) -> usize {
-    self
-      .lines
-      .unwrap_or_else(|| if self.is_wrapped() { 2 } else { 1 })
-  }
-
   /// Returns `true` when a wrapped bullet ends with a short trailing line under
   /// [`ORPHAN_TAIL_PCT`].
   #[must_use]
   pub fn is_orphan_tail(&self) -> bool {
     self.kind == "bullet"
-      && self.is_wrapped()
+      && self.wrapped
       && self
         .tail_fill
         .is_some_and(|pct| pct > 0.0 && pct < ORPHAN_TAIL_PCT)
@@ -198,19 +148,13 @@ pub struct TelemetryReport {
 }
 
 impl TelemetryReport {
-  /// Returns `true` if document has 1 page.
-  #[must_use]
-  pub fn is_single_page(&self) -> bool {
-    self.page_count == 1
-  }
-
   /// Returns wrapped items whose rendered line count exceeds `max_lines`.
   #[must_use]
   pub fn items_exceeding_lines(&self, max_lines: usize) -> Vec<&BulletInfo> {
     self
       .line_wraps
       .iter()
-      .filter(|b| b.line_count() > max_lines)
+      .filter(|b| b.lines > max_lines)
       .collect()
   }
 
@@ -343,8 +287,7 @@ impl TelemetryPolicy {
       let missing = report.missing_fonts.join(", ");
       if self.strict_fonts {
         out.failures.push(format!(
-          "missing requested font(s): {missing} (add font files to ./fonts/ or \
-           set font_path)"
+          "missing requested font(s): {missing} (add the font files to ./fonts/)"
         ));
       } else {
         out.warnings.push(format!(
@@ -421,23 +364,22 @@ pub fn evaluate(
 ) -> Result<TelemetryReport, Error> {
   let doc_pages = doc.pages().len();
 
-  let page_values = query_metadata(doc, "pageinfo");
-  let page_info = if let Some(first) = page_values.first() {
-    let json_val = serde_json::to_value(first)?;
-    serde_json::from_value::<PageInfo>(json_val).unwrap_or_default()
-  } else {
-    PageInfo::default()
-  };
+  let page_info: PageInfo = query_metadata(doc, "pageinfo")
+    .first()
+    .map(serde_json::to_value)
+    .transpose()?
+    .map(serde_json::from_value)
+    .transpose()?
+    .ok_or(Error::MissingPageProbe)?;
 
-  let bullet_values = query_metadata(doc, "bulletinfo");
-  let mut bullets = Vec::new();
-  for val in bullet_values {
-    if let Ok(json_val) = serde_json::to_value(val)
-      && let Ok(bullet) = serde_json::from_value::<BulletInfo>(json_val)
-    {
-      bullets.push(bullet);
-    }
-  }
+  let bullets = query_metadata(doc, "bulletinfo")
+    .into_iter()
+    .map(|val| {
+      Ok(serde_json::from_value::<BulletInfo>(serde_json::to_value(
+        val,
+      )?)?)
+    })
+    .collect::<Result<Vec<_>, Error>>()?;
 
   let effective_pages = usize::max(doc_pages, page_info.pages);
   let available_h = (page_info.page_h - 2.0 * page_info.margin).max(1.0);
@@ -457,7 +399,7 @@ pub fn evaluate(
   }
 
   let line_wraps: Vec<BulletInfo> =
-    bullets.into_iter().filter(BulletInfo::is_wrapped).collect();
+    bullets.into_iter().filter(|b| b.wrapped).collect();
 
   Ok(TelemetryReport {
     page_count: effective_pages,

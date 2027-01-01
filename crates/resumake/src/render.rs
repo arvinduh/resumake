@@ -59,14 +59,6 @@ fn project_file_id(vpath: &str) -> syntax::FileId {
   ))
 }
 
-/// Matches fallback `content.{yaml,yml,json}` virtual paths.
-fn is_default_content_vpath(trimmed: &str) -> bool {
-  matches!(
-    trimmed.rsplit('/').next(),
-    Some("content.yaml" | "content.yml" | "content.json")
-  )
-}
-
 /// Converts days since Unix epoch to a [`foundations::Datetime`].
 fn days_to_date(days_since_epoch: i64) -> Option<foundations::Datetime> {
   let z = days_since_epoch + 719_468;
@@ -91,7 +83,7 @@ fn days_to_date(days_since_epoch: i64) -> Option<foundations::Datetime> {
 struct ResumakeWorld {
   /// Standard library configuration with CLI sys.inputs.
   library: utils::LazyHash<typst::Library>,
-  /// Font store containing embedded, system, and local fonts.
+  /// Font store holding the project's `fonts/` and Typst's embedded fonts.
   fonts: fonts::FontStore,
   /// Main template entry point `FileId`.
   main_id: syntax::FileId,
@@ -103,8 +95,6 @@ struct ResumakeWorld {
   template_source: templates::TemplateSource,
   /// Path to content YAML file.
   content_path: path::PathBuf,
-  /// Normalized virtual path to content file.
-  content_vpath: String,
   /// Source file cache.
   sources: sync::Mutex<
     collections::HashMap<syntax::FileId, diag::FileResult<syntax::Source>>,
@@ -124,17 +114,12 @@ impl ResumakeWorld {
     project_root: path::PathBuf,
     template_source: templates::TemplateSource,
     content_path: path::PathBuf,
-    font_override: Option<&path::Path>,
   ) -> Self {
     let mut font_store = fonts::FontStore::new();
-    if let Some(custom) = font_override {
-      font_store.extend(fonts::scan(custom));
-    }
     let local_fonts = project_root.join("fonts");
     if local_fonts.is_dir() {
       font_store.extend(fonts::scan(&local_fonts));
     }
-    font_store.extend(fonts::system());
     font_store.extend(fonts::embedded());
 
     let content_vpath = content_path.strip_prefix(&project_root).map_or_else(
@@ -152,8 +137,8 @@ impl ResumakeWorld {
     let content_id = project_file_id(&content_vpath);
 
     let main_vpath = match &template_source {
-      templates::TemplateSource::Embedded { name, .. } => {
-        format!("/{name}.typ")
+      templates::TemplateSource::Embedded => {
+        format!("/{}.typ", templates::DEFAULT_TEMPLATE)
       }
       templates::TemplateSource::File(p) => {
         p.strip_prefix(&project_root).map_or_else(
@@ -189,7 +174,6 @@ impl ResumakeWorld {
       root_path: project_root,
       template_source,
       content_path,
-      content_vpath,
       sources: sync::Mutex::new(collections::HashMap::new()),
       files: sync::Mutex::new(collections::HashMap::new()),
       now: time::SystemTime::now(),
@@ -203,28 +187,22 @@ impl ResumakeWorld {
   ) -> diag::FileResult<foundations::Bytes> {
     if id == self.main_id {
       return match &self.template_source {
-        templates::TemplateSource::Embedded { source, .. } => {
-          Ok(foundations::Bytes::new(source.as_bytes().to_vec()))
-        }
+        templates::TemplateSource::Embedded => Ok(foundations::Bytes::new(
+          templates::embedded_source().as_bytes().to_vec(),
+        )),
         templates::TemplateSource::File(p) => fs::read(p)
           .map(foundations::Bytes::new)
           .map_err(|e| diag::FileError::from_io(e, p)),
       };
     }
 
-    let trimmed = id.vpath().get_without_slash();
-    let rooted = format!("/{trimmed}");
-
-    if id == self.content_id
-      || rooted == self.content_vpath
-      || is_default_content_vpath(trimmed)
-    {
+    if id == self.content_id {
       return fs::read(&self.content_path)
         .map(foundations::Bytes::new)
         .map_err(|e| diag::FileError::from_io(e, &self.content_path));
     }
 
-    let disk_path = self.root_path.join(trimmed);
+    let disk_path = self.root_path.join(id.vpath().get_without_slash());
     if disk_path.is_file() {
       return fs::read(&disk_path)
         .map(foundations::Bytes::new)
@@ -365,7 +343,6 @@ pub fn compile(
   content_path: &path::Path,
   template_name: Option<&str>,
   project_root: &path::Path,
-  font_override: Option<&path::Path>,
 ) -> Result<(typst_layout::PagedDocument, telemetry::TelemetryReport), Error> {
   let tname = template_name.unwrap_or(templates::DEFAULT_TEMPLATE);
   let template_source = templates::resolve(tname, project_root)?;
@@ -374,7 +351,6 @@ pub fn compile(
     project_root.to_path_buf(),
     template_source,
     content_path.to_path_buf(),
-    font_override,
   );
 
   let result = typst::compile(&world);
@@ -384,8 +360,11 @@ pub fn compile(
   })?;
 
   let mut report = telemetry::evaluate(&doc)?;
-  let requested =
-    schema::requested_fonts_from_file(content_path).unwrap_or_default();
+  let requested: Vec<String> = schema::requested_font(content_path)
+    .ok()
+    .flatten()
+    .into_iter()
+    .collect();
   report.missing_fonts = world.missing_fonts(&requested);
   Ok((doc, report))
 }

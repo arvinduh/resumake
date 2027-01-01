@@ -5,11 +5,7 @@
 // 1. Data and Theme Resolution
 // ---------------------------------------------------------------------------
 #let content-path = sys.inputs.at("content", default: "/content.yaml")
-#let data = if lower(content-path).ends-with(".json") {
-  json(content-path)
-} else {
-  yaml(content-path)
-}
+#let data = yaml(content-path)
 #let meta = data.at("meta", default: (:))
 #let THEME = if "theme" in data and data.theme != none {
   data.theme
@@ -25,8 +21,6 @@
 #let calc-scale(base, theme) = {
   let body = if "body_size" in theme {
     eval(str(theme.body_size))
-  } else if "font_size" in theme {
-    eval(str(theme.font_size))
   } else {
     base
   }
@@ -98,9 +92,7 @@
 
 #let BULLET_MARKER = if "bullet_marker" in THEME {
   let m = THEME.bullet_marker
-  if m == "circle" { [○] } else if m == "square" { [▪] } else if (
-    m == "dash" or m == "hyphen"
-  ) { [–] } else if m == "triangle" { [‣] } else { [•] }
+  if m == "circle" { [○] } else if m == "square" { [▪] } else if m == "dash" { [–] } else if m == "triangle" { [‣] } else { [•] }
 } else {
   [•]
 }
@@ -152,9 +144,7 @@
   "DejaVu Serif",
 )
 #let FONT = if "font_family" in THEME {
-  if type(THEME.font_family) == array { THEME.font_family } else {
-    (THEME.font_family,) + FONT_FALLBACKS
-  }
+  (THEME.font_family,) + FONT_FALLBACKS
 } else {
   FONT_FALLBACKS
 }
@@ -357,37 +347,25 @@
   muted-color: MUTED,
 ) = {
   let first-exp = true
-  let exp-list = if type(experience) == array { experience } else { (experience,) }
-  for exp in exp-list {
-    let org-name = if "org" in exp { exp.org } else if "company" in exp {
-      exp.company
-    } else { exp.organization }
-    let loc = if "location" in exp { exp.location } else { "" }
+  for exp in experience {
+    let loc = exp.at("location", default: "")
 
     split-row(
-      text(size: org-size, weight: "bold")[#org-name],
+      text(size: org-size, weight: "bold")[#exp.org],
       muted-italic(loc, muted-color: muted-color),
       above: if first-exp { 0em } else { GROUP_GAP },
       flex: if first-exp { 0 } else { 1 },
       below: ORG_BELOW,
     )
 
-    let roles-list = if "roles" in exp { exp.roles } else { (exp,) }
     let first-r = true
-    for r in roles-list {
-      let r-title = if "title" in r { r.title } else if "role" in r {
-        r.role
-      } else if "position" in r { r.position } else { "" }
-      let r-dates = if "dates" in r { r.dates } else if "date" in r {
-        r.date
-      } else { "" }
-      let r-stack = if "stack" in r { r.stack } else { none }
+    for r in exp.roles {
       role(
-        r-title,
-        r-dates,
+        r.title,
+        r.dates,
         muted-color: muted-color,
         first: first-r,
-        stack: r-stack,
+        stack: r.at("stack", default: none),
       )
 
       if "bullets" in r and r.bullets.len() > 0 {
@@ -405,20 +383,14 @@
   muted-color: MUTED,
 ) = {
   let first-edu = true
-  let edu-list = if type(education) == array { education } else { (education,) }
-  for edu in edu-list {
-    let inst = if "institution" in edu { edu.institution } else if (
-      "school" in edu
-    ) { edu.school } else if "university" in edu { edu.university } else { "" }
-    let loc = if "location" in edu { edu.location } else { "" }
-    let deg = if "degree" in edu { edu.degree } else { "" }
+  for edu in education {
+    let loc = edu.at("location", default: "")
+    let deg = edu.at("degree", default: "")
     let gpa-str = if "gpa" in edu and edu.gpa != "" [ #SEP GPA: #edu.gpa] else []
-    let dates-str = if "dates" in edu { edu.dates } else if "date" in edu {
-      edu.date
-    } else { "" }
+    let dates-str = edu.at("dates", default: "")
 
     split-row(
-      text(size: org-size, weight: "bold")[#inst],
+      text(size: org-size, weight: "bold")[#edu.institution],
       muted-italic(loc, muted-color: muted-color),
       above: if first-edu { 0em } else { GROUP_GAP },
       flex: if first-edu { 0 } else { 1 },
@@ -430,32 +402,10 @@
       below: ROLE_BELOW,
     )
 
-    if "honors" in edu and edu.honors != "" {
-      line-item("Honors", if type(edu.honors) == array {
-        edu.honors.join(", ")
-      } else { edu.honors })
-    }
-    if "thesis" in edu {
-      if type(edu.thesis) == str {
-        line-item("Thesis", edu.thesis)
-      } else if type(edu.thesis) == dictionary {
-        let t-title = edu.thesis.at("title", default: "")
-        let t-adv = if "advisor" in edu.thesis [ (Advisor: #edu.thesis.advisor)] else []
-        line-item("Thesis", [#t-title#t-adv])
-      }
-    }
-    if "coursework" in edu and edu.coursework != "" {
-      line-item("Coursework", if type(edu.coursework) == array {
-        edu.coursework.join(", ")
-      } else { edu.coursework })
-    }
     if "lines" in edu {
       for (k, v) in edu.lines.pairs() {
         line-item(k, v)
       }
-    }
-    if "bullets" in edu and edu.bullets.len() > 0 {
-      bullets(edu.bullets)
     }
     first-edu = false
   }
@@ -463,18 +413,11 @@
 
 #let render-projects(projects, muted-color: MUTED) = {
   let first-p = true
-  let proj-list = if type(projects) == array { projects } else { (projects,) }
-  for proj in proj-list {
+  for proj in projects {
     let name = proj.name
-    let stack = if "stack" in proj { proj.stack } else if (
-      "technologies" in proj
-    ) { proj.technologies } else { "" }
-    let d = if "date" in proj { proj.date } else if "dates" in proj {
-      proj.dates
-    } else { "" }
-    let url = if "link" in proj { proj.link } else if "url" in proj {
-      proj.url
-    } else { none }
+    let stack = proj.at("stack", default: "")
+    let d = proj.at("date", default: "")
+    let url = proj.at("url", default: none)
 
     let left = if stack != "" and stack != none {
       [#bold(name)#DASH#italic(stack)]
@@ -499,52 +442,26 @@
   }
 }
 
-#let render-skills(skills) = {
-  if type(skills) == dictionary {
-    for (k, v) in skills.pairs() {
-      let val-str = if type(v) == array { v.join(", ") } else { v }
-      line-item(k, val-str)
-    }
-  } else if type(skills) == array {
-    for s in skills {
-      if type(s) == dictionary {
-        let cat = if "category" in s { s.category } else if "name" in s {
-          s.name
-        } else { "" }
-        let items = if "items" in s {
-          if type(s.items) == array { s.items.join(", ") } else { s.items }
-        } else { "" }
-        line-item(cat, items)
-      }
-    }
+#let render-lines(lines) = {
+  for (k, v) in lines.pairs() {
+    line-item(k, v)
   }
 }
 
 #let render-split-line(items, body-size: BODY, muted-color: MUTED) = {
   let first-item = true
-  let item-list = if type(items) == array { items } else { (items,) }
-  for it in item-list {
-    let name = if "name" in it {
-      it.name
-    } else if "title" in it {
-      it.title
-    } else {
-      ""
+  for it in items {
+    let name = if "name" in it { it.name } else { it.title }
+    let sub = if "issuer" in it { it.issuer } else {
+      it.at("event", default: "")
     }
-    let sub = if "issuer" in it { it.issuer } else if "organization" in it {
-      it.organization
-    } else if "event" in it { it.event } else { "" }
-    let d = if "date" in it { it.date } else if "dates" in it {
-      it.dates
-    } else if "year" in it { str(it.year) } else { "" }
+    let d = it.at("date", default: "")
 
     let left = if sub != "" { [#bold(name)#DASH#italic(sub)] } else {
       bold(name)
     }
     if "url" in it and it.url != "" {
       left = link(it.url)[#left]
-    } else if "link" in it and it.link != "" {
-      left = link(it.link)[#left]
     }
 
     split-row(
@@ -565,26 +482,15 @@
 
 #let render-publications(publications, body-size: BODY, muted-color: MUTED) = {
   let first-pub = true
-  let pub-list = if type(publications) == array { publications } else { (publications,) }
-  for pub in pub-list {
+  for pub in publications {
     let title = pub.title
-    let venue = if "venue" in pub { pub.venue } else if "journal" in pub {
-      pub.journal
-    } else if "conference" in pub { pub.conference } else { "" }
-    let d = if "year" in pub { str(pub.year) } else if "date" in pub {
-      pub.date
-    } else { "" }
-    let authors = if "authors" in pub {
-      if type(pub.authors) == array { pub.authors.join(", ") } else {
-        pub.authors
-      }
-    } else { "" }
+    let venue = pub.at("venue", default: "")
+    let d = pub.at("date", default: "")
+    let authors = pub.at("authors", default: "")
 
     let pub-line = [#bold(title)#DASH#italic(venue)]
     if "url" in pub and pub.url != "" {
       pub-line = link(pub.url)[#pub-line]
-    } else if "doi" in pub and pub.doi != "" {
-      pub-line = link(pub.doi)[#pub-line]
     }
 
     split-row(
@@ -610,11 +516,7 @@
   }
 }
 
-#let render-references(references, muted-color: MUTED) = {
-  let items = if type(references) == array { references } else if (
-    type(references) == dictionary and "items" in references
-  ) { references.items } else { () }
-
+#let render-references(items, muted-color: MUTED) = {
   let refrow(a, b) = {
     block(above: LINE_GAP, below: LINE_GAP)[
       #guard(kind: "line")[
@@ -646,22 +548,6 @@
   }
 }
 
-#let render-lines(lines) = {
-  if type(lines) == dictionary {
-    for (k, v) in lines.pairs() {
-      line-item(k, v)
-    }
-  } else if type(lines) == array {
-    for item in lines {
-      if type(item) == dictionary {
-        for (k, v) in item.pairs() {
-          line-item(k, v)
-        }
-      }
-    }
-  }
-}
-
 #let render-text(txt) = {
   block(above: LINE_GAP, below: LINE_GAP)[
     #guard(kind: "line")[#txt]
@@ -690,19 +576,10 @@
         let contact-items = ()
         if "contact" in meta {
           for item in meta.contact {
-            if type(item) == str {
-              contact-items.push([#item])
-            } else if type(item) == dictionary {
-              let label = if "label" in item { item.label } else if (
-                "name" in item
-              ) { item.name } else if "value" in item { item.value } else { "" }
-              if "link" in item and item.link != "" {
-                contact-items.push(link(item.link)[#label])
-              } else if "url" in item and item.url != "" {
-                contact-items.push(link(item.url)[#label])
-              } else {
-                contact-items.push([#label])
-              }
+            if "link" in item and item.link != "" {
+              contact-items.push(link(item.link)[#item.name])
+            } else {
+              contact-items.push([#item.name])
             }
           }
         }
@@ -729,68 +606,35 @@
         )
       }
 
-      let sec-type = if "type" in sec { sec.type } else { none }
-
-      if sec-type == "education" or "education" in sec {
-        let content = if "education" in sec { sec.education } else if (
-          "items" in sec
-        ) { sec.items } else { sec }
-        render-education(content, org-size: ORG_SIZE, muted-color: MUTED)
-      } else if sec-type == "skills" or "skills" in sec {
-        let content = if "skills" in sec { sec.skills } else if "items" in sec {
-          sec.items
-        } else { sec }
-        render-skills(content)
-      } else if sec-type == "experience" or "experience" in sec {
-        let content = if "experience" in sec { sec.experience } else if (
-          "items" in sec
-        ) { sec.items } else { sec }
-        render-experience(content, org-size: ORG_SIZE, muted-color: MUTED)
-      } else if sec-type == "projects" or "projects" in sec {
-        let content = if "projects" in sec { sec.projects } else if (
-          "items" in sec
-        ) { sec.items } else { sec }
-        render-projects(content, muted-color: MUTED)
-      } else if sec-type == "publications" or "publications" in sec {
-        let content = if "publications" in sec { sec.publications } else if (
-          "items" in sec
-        ) { sec.items } else { sec }
-        render-publications(content, body-size: BODY, muted-color: MUTED)
-      } else if (
-        sec-type == "split_line"
-          or sec-type == "certifications"
-          or sec-type == "awards"
-          or sec-type == "speaking"
-          or "certifications" in sec
-          or "awards" in sec
-          or "speaking" in sec
-      ) {
-        let content = if "certifications" in sec {
-          sec.certifications
-        } else if "awards" in sec { sec.awards } else if "speaking" in sec {
-          sec.speaking
-        } else if "items" in sec { sec.items } else { sec }
-        render-split-line(content, body-size: BODY, muted-color: MUTED)
-      } else if (
-        sec-type == "references" or sec-type == "columns" or "references" in sec
-      ) {
-        let content = if "references" in sec { sec.references } else if (
-          "items" in sec
-        ) { sec.items } else { sec }
-        render-references(content, muted-color: MUTED)
-      } else if sec-type == "lines" or "lines" in sec {
-        let content = if "lines" in sec { sec.lines } else if "items" in sec {
-          sec.items
-        } else { sec }
-        render-lines(content)
-      } else if sec-type == "bullets" or "bullets" in sec {
-        let content = if "bullets" in sec { sec.bullets } else if (
-          "items" in sec
-        ) { sec.items } else { sec }
-        bullets(content)
-      } else if sec-type == "text" or "text" in sec {
-        let content = if "text" in sec { sec.text } else { "" }
-        render-text(content)
+      if "education" in sec {
+        let edu = sec.education
+        render-education(
+          if type(edu) == array { edu } else { (edu,) },
+          org-size: ORG_SIZE,
+          muted-color: MUTED,
+        )
+      } else if "skills" in sec {
+        render-lines(sec.skills)
+      } else if "experience" in sec {
+        render-experience(sec.experience, org-size: ORG_SIZE, muted-color: MUTED)
+      } else if "projects" in sec {
+        render-projects(sec.projects, muted-color: MUTED)
+      } else if "publications" in sec {
+        render-publications(sec.publications, body-size: BODY, muted-color: MUTED)
+      } else if "certifications" in sec {
+        render-split-line(sec.certifications, body-size: BODY, muted-color: MUTED)
+      } else if "awards" in sec {
+        render-split-line(sec.awards, body-size: BODY, muted-color: MUTED)
+      } else if "speaking" in sec {
+        render-split-line(sec.speaking, body-size: BODY, muted-color: MUTED)
+      } else if "references" in sec {
+        render-references(sec.references, muted-color: MUTED)
+      } else if "lines" in sec {
+        render-lines(sec.lines)
+      } else if "bullets" in sec {
+        bullets(sec.bullets)
+      } else if "text" in sec {
+        render-text(sec.text)
       }
     }
   }

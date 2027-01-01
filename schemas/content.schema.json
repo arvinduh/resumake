@@ -2,21 +2,14 @@
   "$defs": {
     "AwardItem": {
       "additionalProperties": false,
-      "description": "Award, honor, or competitive fellowship.",
+      "description": "An award, honor, or fellowship.",
       "properties": {
         "date": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/StringOrNumber"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "Date or year awarded."
+          "description": "Date or year awarded.",
+          "type": ["string", "null"]
         },
         "issuer": {
-          "description": "Issuing organization or institution.",
+          "description": "Issuing organization.",
           "type": ["string", "null"]
         },
         "name": {
@@ -24,7 +17,7 @@
           "type": "string"
         },
         "summary": {
-          "description": "Summary or award context.",
+          "description": "One-line context.",
           "type": ["string", "null"]
         }
       },
@@ -33,14 +26,14 @@
     },
     "CertificationItem": {
       "additionalProperties": false,
-      "description": "Professional certification or licensure.",
+      "description": "A certification or license.",
       "properties": {
         "date": {
           "description": "Issue date.",
           "type": ["string", "null"]
         },
         "issuer": {
-          "description": "Issuing body or authority (e.g. \"AWS\", \"Google Cloud\").",
+          "description": "Issuing body (e.g. \"AWS\").",
           "type": ["string", "null"]
         },
         "name": {
@@ -56,44 +49,25 @@
       "type": "object"
     },
     "ContactItem": {
-      "anyOf": [
-        {
-          "description": "Raw string label (e.g. \"(555) 019-2834\").",
-          "type": "string"
+      "additionalProperties": false,
+      "description": "A contact item with a label and optional link.",
+      "properties": {
+        "link": {
+          "description": "URI link (e.g. \"mailto:...\", \"https://...\").",
+          "type": ["string", "null"]
         },
-        {
-          "description": "Structured contact item with label and optional URI link.",
-          "properties": {
-            "link": {
-              "description": "URI link (e.g. \"mailto:...\", \"https://...\").",
-              "type": ["string", "null"]
-            },
-            "name": {
-              "description": "Display name or label.",
-              "type": "string"
-            }
-          },
-          "required": ["name"],
-          "type": "object"
+        "name": {
+          "description": "Display label (e.g. \"(555) 019-2834\", \"jane@example.com\").",
+          "type": "string"
         }
-      ],
-      "description": "A contact item representation (string or structured object)."
+      },
+      "required": ["name"],
+      "type": "object"
     },
     "EducationItem": {
       "additionalProperties": false,
       "description": "Academic degree or institution item.",
       "properties": {
-        "coursework": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/StringOrList"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "Relevant coursework (inline tags or comma-separated)."
-        },
         "dates": {
           "description": "Attendance dates (e.g. \"Sep 2020 – Jun 2022\").",
           "type": ["string", "null"]
@@ -103,47 +77,26 @@
           "type": ["string", "null"]
         },
         "gpa": {
-          "description": "GPA representation (e.g. \"3.95 / 4.00\").",
+          "description": "GPA (e.g. \"3.95 / 4.00\").",
           "type": ["string", "null"]
-        },
-        "honors": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/StringOrList"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "Academic honors or distinctions (e.g. \"Summa Cum Laude\")."
         },
         "institution": {
-          "description": "Name of university or institution.",
-          "type": ["string", "null"]
+          "description": "University or institution name.",
+          "type": "string"
         },
         "lines": {
           "additionalProperties": {
             "type": "string"
           },
-          "description": "Custom key-value lines attached to this degree.",
+          "description": "Bold-label lines such as Coursework, Honors, or Thesis.",
           "type": ["object", "null"]
         },
         "location": {
           "description": "City, State / Country.",
           "type": ["string", "null"]
-        },
-        "thesis": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ThesisValue"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "Thesis title and optional advisor."
         }
       },
+      "required": ["institution"],
       "type": "object"
     },
     "EducationValue": {
@@ -154,57 +107,39 @@
               "$ref": "#/$defs/EducationItem"
             }
           ],
-          "description": "Single university / institution."
+          "description": "Single institution."
         },
         {
-          "description": "List of multiple degrees or institutions.",
+          "description": "Several degrees or institutions.",
           "items": {
             "$ref": "#/$defs/EducationItem"
           },
           "type": "array"
         }
       ],
-      "description": "Polymorphic representation of education (single entry or multiple entries)."
+      "description": "Education: a single institution or a list of them."
     },
     "ExperienceItem": {
       "additionalProperties": false,
-      "description": "Work experience organization holding one or more roles.",
+      "description": "An organization holding one or more roles.",
       "properties": {
-        "bullets": {
-          "description": "Accomplishment bullet points (for single-role shorthand).",
-          "items": {
-            "type": "string"
-          },
-          "type": ["array", "null"]
-        },
-        "dates": {
-          "description": "Employment dates (for single-role shorthand).",
-          "type": ["string", "null"]
-        },
         "location": {
           "description": "City, State or \"Remote\".",
           "type": ["string", "null"]
         },
         "org": {
           "description": "Company or organization name.",
-          "type": ["string", "null"]
+          "type": "string"
         },
         "roles": {
-          "description": "One or more roles held at this organization (supports promotion ladders).",
+          "description": "Roles held at this organization, newest first.",
           "items": {
             "$ref": "#/$defs/RoleItem"
           },
-          "type": ["array", "null"]
-        },
-        "stack": {
-          "description": "Tech stack or tools used.",
-          "type": ["string", "null"]
-        },
-        "title": {
-          "description": "Job title (if specifying a single-role company without `roles` array).",
-          "type": ["string", "null"]
+          "type": "array"
         }
       },
+      "required": ["org", "roles"],
       "type": "object"
     },
     "Meta": {
@@ -224,7 +159,7 @@
         },
         "extra": {
           "additionalProperties": true,
-          "description": "Extensible custom metadata key-values.",
+          "description": "Free-form key-values the template ignores (e.g. a résumé version).",
           "type": ["object", "null"]
         },
         "name": {
@@ -241,11 +176,11 @@
     },
     "ProjectItem": {
       "additionalProperties": false,
-      "description": "Technical project or open-source initiative.",
+      "description": "A project.",
       "properties": {
         "bullets": {
           "default": [],
-          "description": "Project accomplishment bullet points.",
+          "description": "Accomplishment bullet points.",
           "items": {
             "type": "string"
           },
@@ -260,7 +195,7 @@
           "type": "string"
         },
         "stack": {
-          "description": "Tech stack or subtitle (e.g. \"Rust · CUDA · Triton\").",
+          "description": "Tech stack or subtitle (e.g. \"Rust · CUDA\").",
           "type": ["string", "null"]
         },
         "url": {
@@ -273,21 +208,18 @@
     },
     "PublicationItem": {
       "additionalProperties": false,
-      "description": "Academic publication or preprint.",
+      "description": "A publication or preprint.",
       "properties": {
         "authors": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/StringOrList"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "Authors list or string."
+          "description": "Authors, comma-separated.",
+          "type": ["string", "null"]
+        },
+        "date": {
+          "description": "Publication date or year (e.g. \"2024\").",
+          "type": ["string", "null"]
         },
         "notes": {
-          "description": "Acceptance rate or extra notes (e.g. \"Oral Presentation, top 2%\").",
+          "description": "Extra notes (e.g. \"Oral Presentation, top 2%\").",
           "type": ["string", "null"]
         },
         "title": {
@@ -299,19 +231,8 @@
           "type": ["string", "null"]
         },
         "venue": {
-          "description": "Conference, journal, or workshop venue (e.g. \"`NeurIPS` 2024\").",
+          "description": "Conference, journal, or workshop (e.g. \"`NeurIPS` 2024\").",
           "type": ["string", "null"]
-        },
-        "year": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/StringOrNumber"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "Publication year or date."
         }
       },
       "required": ["title"],
@@ -319,10 +240,10 @@
     },
     "ReferenceItem": {
       "additionalProperties": false,
-      "description": "Professional reference item.",
+      "description": "A professional reference.",
       "properties": {
         "name": {
-          "description": "Reference person's name.",
+          "description": "Reference's name.",
           "type": "string"
         },
         "org": {
@@ -337,54 +258,28 @@
       "required": ["name", "role", "org"],
       "type": "object"
     },
-    "ReferencesValue": {
-      "anyOf": [
-        {
-          "description": "Array of references.",
-          "items": {
-            "$ref": "#/$defs/ReferenceItem"
-          },
-          "type": "array"
-        },
-        {
-          "description": "Dictionary containing items list.",
-          "properties": {
-            "items": {
-              "description": "References list.",
-              "items": {
-                "$ref": "#/$defs/ReferenceItem"
-              },
-              "type": "array"
-            }
-          },
-          "required": ["items"],
-          "type": "object"
-        }
-      ],
-      "description": "References representation."
-    },
     "RoleItem": {
       "additionalProperties": false,
-      "description": "A specific role within an organization.",
+      "description": "A role within an organization.",
       "properties": {
         "bullets": {
           "default": [],
-          "description": "High-impact accomplishment bullet points.",
+          "description": "Accomplishment bullet points.",
           "items": {
             "type": "string"
           },
           "type": "array"
         },
         "dates": {
-          "description": "Employment date range (e.g. \"Jul 2023 – Present\").",
+          "description": "Date range (e.g. \"Jul 2023 – Present\").",
           "type": "string"
         },
         "stack": {
-          "description": "Tech stack or technologies used in this role.",
+          "description": "Tech stack used in this role.",
           "type": ["string", "null"]
         },
         "title": {
-          "description": "Job title or position (e.g. \"Staff AI Systems Engineer\").",
+          "description": "Job title (e.g. \"Software Engineer - Platform\").",
           "type": "string"
         }
       },
@@ -393,24 +288,24 @@
     },
     "Section": {
       "additionalProperties": false,
-      "description": "A modular résumé section supporting polymorphic block types.",
+      "description": "A résumé section: a title plus exactly one content key.",
       "properties": {
         "awards": {
-          "description": "Awards and honors shorthand.",
+          "description": "Awards and honors.",
           "items": {
             "$ref": "#/$defs/AwardItem"
           },
           "type": ["array", "null"]
         },
         "bullets": {
-          "description": "Generic bullet points shorthand.",
+          "description": "Plain bullet points.",
           "items": {
             "type": "string"
           },
           "type": ["array", "null"]
         },
         "certifications": {
-          "description": "Professional certifications and licenses shorthand.",
+          "description": "Certifications and licenses.",
           "items": {
             "$ref": "#/$defs/CertificationItem"
           },
@@ -425,202 +320,107 @@
               "type": "null"
             }
           ],
-          "description": "Education block shorthand."
+          "description": "Education: one institution or a list."
         },
         "experience": {
-          "description": "Work experience block shorthand.",
+          "description": "Work experience.",
           "items": {
             "$ref": "#/$defs/ExperienceItem"
           },
           "type": ["array", "null"]
         },
-        "items": {
-          "description": "Generic items payload."
-        },
         "lines": {
           "additionalProperties": {
             "type": "string"
           },
-          "description": "Generic key-value dictionary lines shorthand.",
+          "description": "Bold-label lines (label to text).",
           "type": ["object", "null"]
         },
         "projects": {
-          "description": "Technical projects block shorthand.",
+          "description": "Projects.",
           "items": {
             "$ref": "#/$defs/ProjectItem"
           },
           "type": ["array", "null"]
         },
         "publications": {
-          "description": "Academic publications and preprints shorthand.",
+          "description": "Publications and preprints.",
           "items": {
             "$ref": "#/$defs/PublicationItem"
           },
           "type": ["array", "null"]
         },
         "references": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ReferencesValue"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "References block shorthand."
+          "description": "References, laid out two per row.",
+          "items": {
+            "$ref": "#/$defs/ReferenceItem"
+          },
+          "type": ["array", "null"]
         },
         "skills": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/SkillsValue"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "Skills block shorthand."
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Skills: category name to comma-separated skills.",
+          "type": ["object", "null"]
         },
         "speaking": {
-          "description": "Speaking engagements shorthand.",
+          "description": "Speaking engagements.",
           "items": {
             "$ref": "#/$defs/SpeakingItem"
           },
           "type": ["array", "null"]
         },
         "text": {
-          "description": "Freeform markdown prose paragraph.",
+          "description": "A prose paragraph.",
           "type": ["string", "null"]
         },
         "title": {
           "description": "Section header title.",
           "type": "string"
-        },
-        "type": {
-          "description": "Explicit block type descriptor.",
-          "type": ["string", "null"]
         }
       },
       "required": ["title"],
       "type": "object"
     },
-    "SkillCategoryItem": {
-      "additionalProperties": false,
-      "description": "Explicit skill category item.",
-      "properties": {
-        "category": {
-          "description": "Category name (e.g. \"Languages\", \"ML & Systems\", \"Cloud\").",
-          "type": "string"
-        },
-        "items": {
-          "allOf": [
-            {
-              "$ref": "#/$defs/StringOrList"
-            }
-          ],
-          "description": "Comma-separated string or array of skills."
-        }
-      },
-      "required": ["category", "items"],
-      "type": "object"
-    },
-    "SkillsValue": {
-      "anyOf": [
-        {
-          "additionalProperties": {
-            "$ref": "#/$defs/StringOrList"
-          },
-          "description": "Key-value dictionary mapping category name to comma-separated\nskills or array of skills.",
-          "type": "object"
-        },
-        {
-          "description": "List of skill categories with explicit category name and items.",
-          "items": {
-            "$ref": "#/$defs/SkillCategoryItem"
-          },
-          "type": "array"
-        }
-      ],
-      "description": "Skills representation (dictionary or list of categorized skills)."
-    },
     "SpeakingItem": {
       "additionalProperties": false,
-      "description": "Speaking engagement or conference presentation.",
+      "description": "A talk or presentation.",
       "properties": {
         "date": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/StringOrNumber"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "Date of presentation."
+          "description": "Date of the talk.",
+          "type": ["string", "null"]
         },
         "event": {
           "description": "Conference or event name.",
           "type": ["string", "null"]
         },
-        "link": {
-          "description": "Slides or recording URL.",
-          "type": ["string", "null"]
-        },
-        "location": {
-          "description": "Location or virtual venue.",
-          "type": ["string", "null"]
-        },
         "title": {
           "description": "Talk title.",
           "type": "string"
+        },
+        "url": {
+          "description": "Slides or recording URL.",
+          "type": ["string", "null"]
         }
       },
       "required": ["title"],
       "type": "object"
-    },
-    "StringOrList": {
-      "anyOf": [
-        {
-          "description": "Single string.",
-          "type": "string"
-        },
-        {
-          "description": "List of strings.",
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        }
-      ],
-      "description": "Generic string or list of strings."
-    },
-    "StringOrNumber": {
-      "anyOf": [
-        {
-          "description": "String value.",
-          "type": "string"
-        },
-        {
-          "description": "Numeric integer value.",
-          "format": "int64",
-          "type": "integer"
-        }
-      ],
-      "description": "Generic string or number (for years / counts)."
     },
     "ThemeConfig": {
       "additionalProperties": false,
       "description": "Visual theme design tokens configurable in the root `theme` block.",
       "properties": {
         "accent_color": {
-          "description": "Primary hex or named brand accent color (e.g. \"#2a2a2a\", \"#1a365d\").",
+          "description": "Accent color for section rules (e.g. \"#2a2a2a\", \"#1a365d\").",
           "type": ["string", "null"]
         },
         "body_size": {
-          "description": "Primary base body font size (e.g. \"11pt\", \"10.5pt\").",
+          "description": "Body font size (e.g. \"11pt\", \"10.5pt\").",
           "type": ["string", "null"]
         },
         "bullet_body_indent": {
-          "description": "Space between bullet marker and body text (e.g. \"0.50em\").",
+          "description": "Space between bullet marker and text (e.g. \"0.50em\").",
           "type": ["string", "null"]
         },
         "bullet_indent": {
@@ -628,20 +428,15 @@
           "type": ["string", "null"]
         },
         "bullet_marker": {
-          "description": "Bullet glyph preset (\"bullet\", \"circle\", \"square\", \"dash\", \"triangle\").",
+          "description": "Bullet glyph (\"bullet\", \"circle\", \"square\", \"dash\", \"triangle\").",
           "type": ["string", "null"]
         },
         "density": {
           "description": "Spacing density preset (\"compact\", \"comfortable\", \"spacious\").",
           "type": ["string", "null"]
         },
-        "extra": {
-          "additionalProperties": true,
-          "description": "Extensible custom theme tokens for ejected or third-party templates.",
-          "type": ["object", "null"]
-        },
         "font_family": {
-          "description": "Pinned font family name (e.g. \"Libertinus Serif\", \"Inter\").",
+          "description": "Font family name (e.g. \"Libertinus Serif\", \"Crimson Pro\").",
           "type": ["string", "null"]
         },
         "header_align": {
@@ -649,11 +444,11 @@
           "type": ["string", "null"]
         },
         "leading": {
-          "description": "Adaptive vertical spacing base unit (e.g. \"0.52em\").",
+          "description": "Vertical spacing base unit (e.g. \"0.52em\").",
           "type": ["string", "null"]
         },
         "margin": {
-          "description": "Page margin dimension (e.g. \"0.5in\", \"0.4in\", \"36pt\").",
+          "description": "Page margin (e.g. \"0.5in\", \"0.4in\", \"36pt\").",
           "type": ["string", "null"]
         },
         "muted_color": {
@@ -661,7 +456,7 @@
           "type": ["string", "null"]
         },
         "name_size": {
-          "description": "Candidate name display size (e.g. \"24pt\", \"26pt\").",
+          "description": "Candidate name size (e.g. \"24pt\", \"26pt\").",
           "type": ["string", "null"]
         },
         "name_weight": {
@@ -669,19 +464,19 @@
           "type": ["string", "null"]
         },
         "org_size": {
-          "description": "Organization / employer heading size (e.g. \"12pt\").",
+          "description": "Organization heading size (e.g. \"12pt\").",
           "type": ["string", "null"]
         },
         "paper_size": {
-          "description": "Paper size dimension preset (\"us-letter\", \"a4\").",
+          "description": "Paper size (\"us-letter\", \"a4\").",
           "type": ["string", "null"]
         },
         "rule_thickness": {
-          "description": "Section divider line stroke thickness (e.g. \"0.5pt\", \"0pt\").",
+          "description": "Section rule thickness (e.g. \"0.5pt\", \"0pt\").",
           "type": ["string", "null"]
         },
         "section_case": {
-          "description": "Section header case transform (\"uppercase\", \"small-caps\", \"none\").",
+          "description": "Section header case (\"uppercase\", \"small-caps\", \"none\").",
           "type": ["string", "null"]
         },
         "section_size": {
@@ -689,7 +484,7 @@
           "type": ["string", "null"]
         },
         "section_style": {
-          "description": "Section header underline style (\"underline\", \"none\").",
+          "description": "Section header rule (\"underline\", \"none\").",
           "type": ["string", "null"]
         },
         "section_weight": {
@@ -697,46 +492,18 @@
           "type": ["string", "null"]
         },
         "stretch": {
-          "description": "Adaptive space elasticity multiplier (e.g. 1.0, 0.0).",
+          "description": "How much spare page height gaps may absorb (e.g. 1.0, 0.0).",
           "format": "double",
           "type": ["number", "null"]
         }
       },
       "type": "object"
-    },
-    "ThesisValue": {
-      "anyOf": [
-        {
-          "description": "Simple thesis title string.",
-          "type": "string"
-        },
-        {
-          "description": "Structured thesis title and advisor.",
-          "properties": {
-            "advisor": {
-              "description": "Advisor name.",
-              "type": ["string", "null"]
-            },
-            "title": {
-              "description": "Thesis title.",
-              "type": "string"
-            }
-          },
-          "required": ["title"],
-          "type": "object"
-        }
-      ],
-      "description": "Academic thesis specification."
     }
   },
   "$schema": "http://json-schema.org/draft-07/schema#",
   "additionalProperties": false,
-  "description": "Top-level Résumé document root.",
+  "description": "Top-level résumé document root.",
   "properties": {
-    "$schema": {
-      "description": "Optional JSON Schema URI for editor completion.",
-      "type": ["string", "null"]
-    },
     "meta": {
       "allOf": [
         {
@@ -746,7 +513,7 @@
       "description": "Candidate metadata and contact details."
     },
     "sections": {
-      "description": "Ordered list of modular résumé sections.",
+      "description": "Ordered list of résumé sections.",
       "items": {
         "$ref": "#/$defs/Section"
       },
